@@ -12,6 +12,7 @@ var msg = require('./msg');
 var settings = require('./settings');
 var nav = require('./nav');
 var go = require('./go');
+var mirror = require('./mirror');
 var Clay = require('./vendor/clay');
 var clayConfig = require('./clay-config');
 var clayComponents = require('./clay-components');
@@ -1212,8 +1213,49 @@ function onGo(p) {
   var d = go.parse(p.text);
   if (!d) return;
   if (p.mode >= 0 && p.mode <= 3) d.mode = p.mode;
+  d.goFlags = p.num > 0 ? p.num : 0;
+  // Mirror mode: the phone is navigating somewhere Billy's companion can't name; show Google Maps' directions
+  if (d.goFlags & P.GO_FLAG.FOLLOW) d.follow = true;
   dest = d;
   route = null;
+}
+
+// --- Mirror mode (mirror.js): Billy's companion links this app with Google Maps on the phone ------------
+function relay(kind, extra) {
+  var d = { cmd: CMD.RELAY, num: kind };
+  Object.keys(extra || {}).forEach(function (k) { d[k] = extra[k]; });
+  send(d);
+}
+function sendMirrorPrefs() { relay(P.RELAY.PREFS, { flags: mirror.prefBits(S.mirror) }); }
+
+function onMirror(p) {
+  if (p.num === P.MIRROR.GUIDE) {
+    if (navigator_ && navigator_.route && navigator_.route.follow) navigator_.setGuide(mirror.parseGuide(p.text));
+    return;
+  }
+  if (p.num === P.MIRROR.ENDED && navState && navState.mirrored) {
+    stopNav();
+    send({ cmd: CMD.NAV, text: 'Navigation ended on your phone', text2: '', text3: '', text4: '',
+      num: P.MAN.ARRIVE, idx: P.MAN.NONE, num2: Math.round(Date.now() / 1000), flags: P.NAV_FLAG.ARRIVED }, 'nav');
+    updateTracking();
+  }
+}
+
+function startFollow(p, mode, session, state) {
+  state.mirrored = true;
+  navigator_ = new mirror.Follower({
+    mode: mode, settings: S, send: navSend,
+    speak: function (text) { if (navState && navState.voice) voice.speak(text); }
+  });
+  navigator_.send(navigator_.dict(0));
+  if (me) navigator_.update(me, meAcc, meTime);
+  if (dev.simLocation) return;
+  watchId = navigator.geolocation.watchPosition(function (pos) {
+    if (session !== navSession || navState !== state || !acceptFix(pos)) return;
+    if (navigator_) navigator_.update(me, meAcc, meTime);
+  }, function (e) {
+    console.log('watchPosition error ' + (e && e.message));
+  }, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
 }
 
 function onPlaceMap(p) {
@@ -1586,9 +1628,16 @@ function onNavStart(p) {
     zoomDelta: 0, pan: null, panHeading: 0, overview: false, shown: null, streaming: false, pending: false,
     headingUp: p.num !== 0, voice: voiceOn };
   var session = navSession, state = navState;
+  if (dest && dest.follow) return startFollow(p, mode, session, state);
+  if (dest && (dest.goFlags & P.GO_FLAG.PHONE_NAV)) state.mirrored = true;
   getRoute(mode, false, function (err, rt) {
     if (session !== navSession || navState !== state) return;
     if (err) { stopNav(); if (!err.stale) sendError(err); return; }
+    if (mirror.mirrorToPhone(rt.dest, S.mirror)) {
+      // Mirror mode: Billy's companion starts Google Maps to the same place
+      state.mirrored = true;
+      relay(P.RELAY.NAVIGATE, { mode: mode, text: go.pack(rt.dest) });
+    }
     navigator_ = new nav.Navigator({
       route: rt,
       view: { w: p.width > 0 ? p.width : watch.w, h: p.height > 0 ? p.height : watch.h - 100 },
@@ -1986,12 +2035,15 @@ function onMessage(e) {
       case CMD.RESULTS_MAP: wimg = null; setMapVisible(true); onResultsMap(p); break;
       case CMD.SELECT: onSelect(p); break;
       case CMD.GO: onGo(p); break;
+      case CMD.MIRROR: onMirror(p); break;
       case CMD.PLACE_MAP: wimg = null; setMapVisible(true); onPlaceMap(p); break;
       case CMD.MODE_TIMES: onModeTimes(); break;
       case CMD.ROUTE: wimg = null; setMapVisible(true); onRoute(p); break;
       case CMD.STEPS: onSteps(); break;
       case CMD.NAV_START: wimg = null; mapVisible = false; onNavStart(p); updateTracking(); break;
-      case CMD.NAV_STOP: stopNav(); mapVisible = false; updateTracking(); break;
+      case CMD.NAV_STOP:
+        if (navState && navState.mirrored) relay(P.RELAY.STOPPED);
+        stopNav(); mapVisible = false; updateTracking(); break;
       case CMD.VOICE_DONE: voice.completed(p.idx, p.mode === 1); break;
       case CMD.FAV_LIST: onFavList(); break;
       case CMD.FAV_TOGGLE: onFavToggle(); break;
@@ -2032,6 +2084,7 @@ Pebble.addEventListener('ready', function () {
   reloadSettings();
   if (dev.simLocation) me = dev.simLocation.slice();
   sendStatus();
+  sendMirrorPrefs();   // Billy's companion keeps a copy (it decides when to open this app for the phone's trips)
   // warm up the location so the first map is quick
   if (google.hasKey() && !dev.simLocation) getLocation(0, function () {});
 });
@@ -2071,6 +2124,7 @@ Pebble.addEventListener('webviewclosed', function (e) {
   tilemap.stop();
   route = null;
   sendStatus();
+  sendMirrorPrefs();
   updateTracking();
   var hs = views.home;
   if (hs && lastKind === 'home' && mapVisible && hs.markers) {

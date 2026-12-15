@@ -5,6 +5,7 @@
 // see the same list.
 
 var P = require('./protocol');
+var mirror = require('./mirror');
 
 var CLAY_KEY = 'clay-settings';
 var RECENTS_KEY = 'pm-recents';
@@ -59,6 +60,8 @@ function get() {
     nonTouchUI: bool(c.nonTouchUI, false),
     autoHide: bool(c.autoHide, true),
     hideAfter: [5, 10, 20, 30].indexOf(parseInt(c.hideAfter, 10)) >= 0 ? parseInt(c.hideAfter, 10) : 10,
+    // Mirror mode with Google Maps on the phone (through Billy's companion): { phone, watch, billy }
+    mirror: mirror.fromChecks(c.mirror),
     textSize: (c.textSize === undefined || c.textSize === '' || c.textSize === 'auto') ? 3 : (parseInt(c.textSize, 10) || 0)
   };
 }

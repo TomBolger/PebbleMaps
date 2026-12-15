@@ -170,6 +170,19 @@ static void inbox_received(DictionaryIterator *it, void *ctx) {
     case CMD_GO:
       nav_go(it);
       return;
+    case CMD_MIRROR:
+    case CMD_RELAY: {
+      // Mirror messages from Billy's companion go on to JS; JS's notes for the companion come back out
+      // (the companion only hears what the watch sends). Same text and numbers either way.
+      OutMsg m;
+      comm_msg_init(&m, cmd == CMD_MIRROR ? CMD_MIRROR : CMD_RELAY_OUT);
+      m.num = tuple_int(it, MESSAGE_KEY_num, 0);
+      m.mode = tuple_int(it, MESSAGE_KEY_mode, OUT_NONE);
+      m.idx = tuple_int(it, MESSAGE_KEY_flags, OUT_NONE);
+      strncpy(m.text, tuple_str(it, MESSAGE_KEY_text), sizeof(m.text) - 1);
+      comm_send(&m);
+      return;
+    }
     default:
       break;
   }

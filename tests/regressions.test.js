@@ -270,3 +270,79 @@ test('CMD_GO text: a long address is cut, never the coordinates; an address alon
   assert.equal(go.parse(''), null);
   assert.equal(go.parse('Somewhere\x1f95\x1f10').lat, undefined, 'out-of-range coordinates are dropped, the name kept');
 });
+
+// --- Mirror mode (Billy's companion links Google Maps on the phone) ---------------------------------
+const mirror = require(root + '/mirror');
+const go = require(root + '/go');
+
+test('mirror: Google Maps guidance text becomes a turn arrow and meters', () => {
+  assert.equal(mirror.maneuver('Turn left onto Main St'), P.MAN.LEFT);
+  assert.equal(mirror.maneuver('Slight right toward I-90 E'), P.MAN.SLIGHT_RIGHT);
+  assert.equal(mirror.maneuver('Take exit 281 toward Division St'), P.MAN.RAMP_RIGHT);
+  assert.equal(mirror.maneuver('Keep left at the fork'), P.MAN.FORK_LEFT);
+  assert.equal(mirror.maneuver('At the roundabout, take the 2nd exit'), P.MAN.ROUNDABOUT_RIGHT);
+  assert.equal(mirror.maneuver('Make a U-turn'), P.MAN.UTURN_LEFT);
+  assert.equal(mirror.maneuver('Head north on Monroe St'), P.MAN.DEPART);
+  assert.equal(mirror.maneuver('Your destination is on the right'), P.MAN.ARRIVE);
+  assert.equal(Math.round(mirror.meters('0.3 mi')), 483);
+  assert.equal(Math.round(mirror.meters('500 ft')), 152);
+  assert.equal(mirror.meters('1,2 km'), 1200);
+  const g = mirror.parseGuide(['Turn right onto 2nd Ave', '400 ft', '12 min · 3.4 mi', '1790000000'].join('\x1f'));
+  assert.equal(g.man, P.MAN.RIGHT); assert.equal(g.arrive, 1790000000); assert.equal(g.remaining, '12 min · 3.4 mi');
+});
+
+test('mirror: settings checkboxes and who starts the phone', () => {
+  assert.deepEqual(mirror.fromChecks([true, false, false, false, false]), { phone: true, watch: true, billy: true });
+  assert.deepEqual(mirror.fromChecks([false, false, false, false, true]), { phone: false, watch: false, billy: false });
+  assert.deepEqual(mirror.fromChecks([false, true, false, true, false]), { phone: true, watch: false, billy: true });
+  assert.equal(mirror.prefBits({ phone: true, billy: true }), 5);
+  const watchOnly = { watch: true };
+  assert.equal(mirror.mirrorToPhone({ name: 'x' }, watchOnly), true);                                   // picked on the watch
+  assert.equal(mirror.mirrorToPhone({ name: 'x', external: true, goFlags: P.GO_FLAG.BILLY }, watchOnly), false);
+  assert.equal(mirror.mirrorToPhone({ name: 'x', external: true, goFlags: P.GO_FLAG.BILLY }, { billy: true }), true);
+  assert.equal(mirror.mirrorToPhone({ name: 'x', external: true, goFlags: P.GO_FLAG.BILLY | P.GO_FLAG.PHONE_NAV }, { billy: true }), false);
+  assert.equal(mirror.mirrorToPhone({ name: 'x', external: true, goFlags: P.GO_FLAG.BILLY | P.GO_FLAG.NO_MIRROR }, { billy: true }), false);
+});
+
+test('mirror: a trip started on the watch asks Billy\'s companion to start Google Maps (From watch)', () => {
+  const p = phone(); p.S.mirror = { watch: true }; p.dev.simLocation = null; p.context.me = [0, 0]; p.context.meTime = Date.now();
+  p.context.dest = { lat: 0, lng: 0.01, name: 'Library' };
+  start(p); p.routes[0].cb(null, apiRoute());
+  const out = p.messages.filter(m => m.cmd === P.CMD.RELAY && m.num === P.RELAY.NAVIGATE);
+  assert.equal(out.length, 1); assert.equal(go.parse(out[0].text).name, 'Library');
+  assert.equal(p.context.navState.mirrored, true);
+  p.send({ cmd: P.CMD.NAV_STOP });
+  assert.equal(p.messages.filter(m => m.cmd === P.CMD.RELAY && m.num === P.RELAY.STOPPED).length, 1);
+});
+
+test('mirror: without the setting a watch trip stays on the watch', () => {
+  const p = phone(); p.dev.simLocation = null; p.context.me = [0, 0]; p.context.meTime = Date.now();
+  start(p); p.routes[0].cb(null, apiRoute());
+  assert.equal(p.messages.filter(m => m.cmd === P.CMD.RELAY && m.num === P.RELAY.NAVIGATE).length, 0);
+});
+
+test('mirror: following Google Maps shows its directions without routing, and ends with the phone', () => {
+  const p = phone(); p.dev.simLocation = null;
+  p.send({ cmd: P.CMD.GO, text: 'Google Maps', mode: 0, num: P.GO_FLAG.FOLLOW | P.GO_FLAG.PHONE_NAV });
+  start(p);
+  assert.equal(p.routes.length, 0);                       // no route of our own
+  assert.equal(p.context.navigator_.route.follow, true);
+  assert.equal(p.watches.length, 1);                      // follows the phone's GPS
+  p.send({ cmd: P.CMD.MIRROR, num: P.MIRROR.GUIDE, text: ['Turn left onto Main St', '300 ft', '5 min · 1.1 mi', '0'].join('\x1f') });
+  const navs = p.messages.filter(m => m.cmd === P.CMD.NAV);
+  const last = navs[navs.length - 1];
+  assert.equal(last.text, 'Turn left onto Main St'); assert.equal(last.num, P.MAN.LEFT); assert.equal(last.text2, '300 ft');
+  assert.ok(last.flags & P.NAV_FLAG.ALERT_SOON);
+  p.send({ cmd: P.CMD.MIRROR, num: P.MIRROR.ENDED });
+  assert.equal(p.context.navigator_, null);
+  const end = p.messages.filter(m => m.cmd === P.CMD.NAV).pop();
+  assert.ok(end.flags & P.NAV_FLAG.ARRIVED);
+});
+
+test('mirror: a trip Billy sent with the phone already navigating is not sent back to the phone', () => {
+  const p = phone(); p.S.mirror = { billy: true, watch: true }; p.dev.simLocation = null; p.context.me = [0, 0]; p.context.meTime = Date.now();
+  p.send({ cmd: P.CMD.GO, text: go.pack({ name: 'Library', lat: 0, lng: 0.01 }), mode: 0, num: P.GO_FLAG.BILLY | P.GO_FLAG.PHONE_NAV });
+  start(p); p.routes[0].cb(null, apiRoute());
+  assert.equal(p.messages.filter(m => m.cmd === P.CMD.RELAY && m.num === P.RELAY.NAVIGATE).length, 0);
+  assert.equal(p.context.navState.mirrored, true);
+});

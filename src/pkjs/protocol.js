@@ -6,10 +6,16 @@ module.exports = {
     FAV_DELETE: 12, FAV_SETMODE: 13, SAVE_HERE: 14, RESULTS_MAP: 15, STEPS: 16,
     PLACE_MAP: 17, ROUTE_MAP: 18, MUTE: 19, CANCEL: 20, MAP_ADJUST: 21, NAV_VIEW: 22, AUTOCOMPLETE: 23, NAV_VOICE: 24,
     INFO: 25, PHOTO: 26, POI_MODE: 27, FOLLOW_MODE: 28, TRANSIT_INFO: 29, VOICE_DONE: 30, GO: 31,
+    MIRROR: 32, RELAY: 33, RELAY_OUT: 34,
     STATUS: 100, LIST: 101, MAP_BEGIN: 102, MAP_CHUNK: 103, MARKERS: 104,
     PLACE: 105, ROUTE_INFO: 106, NAV: 107, ERROR: 108, BUSY: 109, TOAST: 110, VOICE: 111, INFO_DATA: 112, TILES: 113
   },
   MODE: { DRIVE: 0, WALK: 1, BIKE: 2, TRANSIT: 3 },
+  // CMD_GO flags (Billy's companion): the phone is navigating there too, Billy sent it, Billy was told
+  // "watch only", follow Google Maps (the phone knows the route, not the place)
+  GO_FLAG: { PHONE_NAV: 1, BILLY: 2, NO_MIRROR: 4, FOLLOW: 8 },
+  MIRROR: { GUIDE: 1, ENDED: 2 },          // CMD_MIRROR num
+  RELAY: { PREFS: 1, NAVIGATE: 2, STOPPED: 3 },   // CMD_RELAY num (for Billy's companion)
   MODE_USE_DEFAULT: 9,
   MODE_NAMES: ['Drive', 'Walk', 'Bike', 'Transit'],
   // Google Routes API travel modes

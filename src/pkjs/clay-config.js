@@ -90,6 +90,20 @@ function config() {
           label: 'Avoid ferries (driving)',
           defaultValue: false
         },
+        { type: 'heading', defaultValue: 'Mirror with Google Maps', size: 4 },
+        {
+          type: 'checkboxgroup',
+          messageKey: 'mirror',
+          id: 'mirror',
+          label: 'Mirror navigation',
+          description: 'Google Maps on your phone and Pebble Maps on your watch navigate together, as two screens for the same trip. ' +
+            'Needs Billy Companion on an Android phone (it links the two). ' +
+            '<b>From phone:</b> start Google Maps on the phone and Pebble Maps opens with it. ' +
+            '<b>From watch:</b> start here and Google Maps starts on the phone. ' +
+            '<b>From Billy:</b> when you ask Billy for directions, both start.',
+          options: ['Always', 'From phone', 'From watch', 'From Billy', 'Never'],
+          defaultValue: [false, false, false, false, true]
+        },
         { type: 'heading', defaultValue: 'Map', size: 4 },
         {
           type: 'toggle',
@@ -252,6 +266,31 @@ function customFn() {
   var clayConfig = this;
   clayConfig.on(clayConfig.EVENTS.AFTER_BUILD, function () {
     var ud = (clayConfig.meta && clayConfig.meta.userData) || {};
+    // Mirror: "Always" ticks the three sources, "Never" clears them, and both follow what's ticked
+    var mi = clayConfig.getItemById('mirror');
+    if (mi) {
+      var last = (mi.get() || []).slice(), busy = false;
+      var fix = function (v, changed) {
+        if (changed === 0) return v[0] ? [true, true, true, true, false] : [false, false, false, false, true];
+        if (changed === 4) return v[4] || !(v[1] || v[2] || v[3]) ? [false, false, false, false, true] : [false, v[1], v[2], v[3], false];
+        var any = v[1] || v[2] || v[3], all = v[1] && v[2] && v[3];
+        return [all, v[1], v[2], v[3], !any];
+      };
+      mi.on('change', function () {
+        if (busy) return;
+        var v = (mi.get() || []).slice();
+        while (v.length < 5) v.push(false);
+        var changed = -1;
+        for (var i = 0; i < 5; i++) if (!!v[i] !== !!last[i]) { changed = i; break; }
+        var next = fix(v, changed);
+        last = next;
+        if (next.join() !== v.join()) { busy = true; mi.set(next); busy = false; }
+      });
+      var start = (mi.get() || []).slice();
+      while (start.length < 5) start.push(false);
+      last = fix(start, -1);
+      busy = true; mi.set(last); busy = false;
+    }
     var style = clayConfig.getItemById('mapStyle');
     if (style && ud.color === false) style.hide();
     // Touch settings: only for watches with a touch screen

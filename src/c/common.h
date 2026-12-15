@@ -38,6 +38,9 @@ enum {
   CMD_TRANSIT_INFO = 29,
   // phone -> watch
   CMD_GO = 31,          // phone -> watch from another app (Billy's companion): navigate there now; forwarded to JS
+  CMD_MIRROR = 32,      // phone -> watch from Billy's companion: Google Maps guidance or "phone navigation ended"; forwarded to JS
+  CMD_RELAY = 33,       // phone (JS) -> watch: the watch sends it straight back as CMD_RELAY_OUT
+  CMD_RELAY_OUT = 34,   // watch -> phone: a message for Billy's companion (it hears the watch, not this app's JS)
   CMD_STATUS = 100,
   CMD_LIST = 101,
   CMD_MAP_BEGIN = 102,

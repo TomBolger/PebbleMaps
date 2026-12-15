@@ -41,6 +41,16 @@ phone go to the same place. Send an AppMessage to Pebble Maps' UUID
 `mode` (10003) = 0 drive, 1 walk, 2 bike or 3 transit, and `text` (10004) = name, latitude,
 longitude, Google place id and address, separated by the character 0x1F (at most 150 bytes; see
 `src/pkjs/go.js`). Coordinates may be empty: the address is then looked up.
+`flags` (10019) holds `GO_FLAG` bits from `src/pkjs/protocol.js`.
+
+### Mirror with Google Maps
+
+With Billy Companion on an Android phone, Google Maps and Pebble Maps can navigate together. Choose
+when in Settings, **Mirror navigation**: from the phone (start Google Maps and Pebble Maps opens with
+it), from the watch (start here and Google Maps starts on the phone), from Billy, always or never.
+When the phone doesn't say where it's going, the watch shows Google Maps' own directions. Details:
+`src/pkjs/mirror.js` (`cmd` 32 guidance or "ended" from the companion; `cmd` 33 is sent back out by the
+watch as 34 for the companion, which hears the watch, not this app's phone code).
 
 ## Google services used
 

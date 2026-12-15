@@ -569,8 +569,8 @@ static const WindowHandlers HANDLERS = {
   .load = window_load, .appear = window_appear, .disappear = window_disappear, .unload = window_unload,
 };
 
-// Another app on the phone (Billy's companion, after it started Google Maps navigation) sends the
-// place it resolved: text = name, lat, lng, place id, address (0x1F between them), mode = travel mode.
+// Another app on the phone (Billy's companion) sends a place to navigate to: text = name, lat, lng,
+// place id, address (0x1F between them), mode = travel mode, flags = GO_* (see src/pkjs/protocol.js).
 // The phone side here only hears the watch, so the watch hands it on, then opens navigation.
 void nav_go(DictionaryIterator *it) {
   static uint32_t s_go_hash;
@@ -588,6 +588,7 @@ void nav_go(DictionaryIterator *it) {
   OutMsg m;
   comm_msg_init(&m, CMD_GO);
   m.mode = mode;
+  m.num = tuple_int(it, MESSAGE_KEY_flags, 0);   // GO_* flags: mirrored, from Billy, follow Google Maps
   strncpy(m.text, t, sizeof(m.text) - 1);
   comm_send(&m);   // queued ahead of the nav window's NAV_START, so JS knows the place first
   pop_to_home();
