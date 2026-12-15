@@ -247,3 +247,26 @@ test('zooming out keeps the most popular places, thinned so they do not crowd', 
   c.maybeFetchPois(view(16)); c.maybeFetchPois(view(14));
   assert.equal(p.pois.length, 2);
 });
+
+test('a place sent by another app (CMD_GO) becomes the destination the next navigation routes to', () => {
+  const go = require(root + '/go');
+  const text = go.pack({ name: 'Costco Wholesale', lat: 47.6731, lng: -117.2689, placeId: 'ChIJabc', address: '7619 N Division St, Spokane, WA 99208' });
+  assert.ok(Buffer.byteLength(text) <= 150);
+  const p = phone(); p.context.dev.simLocation = [47.65, -117.42];
+  p.send({ cmd: P.CMD.GO, text, mode: 0 });
+  assert.equal(p.context.dest.name, 'Costco Wholesale');
+  assert.equal(p.context.dest.lat, 47.6731);
+  start(p);
+  assert.equal(p.routes.length, 1, 'routes straight away: the place has coordinates');
+});
+
+test('CMD_GO text: a long address is cut, never the coordinates; an address alone still works', () => {
+  const go = require(root + '/go');
+  const t = go.pack({ name: 'Café ' + 'x'.repeat(80), lat: -33.8568, lng: 151.2153, placeId: 'p', address: 'Bennelong Point, Sydney NSW 2000, Australia '.repeat(5) });
+  assert.ok(Buffer.byteLength(t) <= 150);
+  const d = go.parse(t);
+  assert.equal(d.lat, -33.8568); assert.equal(d.lng, 151.2153); assert.equal(d.placeId, 'p');
+  assert.deepEqual(go.parse('\x1f\x1f\x1f\x1f1600 Amphitheatre Pkwy'), { name: '1600 Amphitheatre Pkwy', address: '1600 Amphitheatre Pkwy', fullAddress: '1600 Amphitheatre Pkwy', lat: undefined, lng: undefined, placeId: undefined, external: true });
+  assert.equal(go.parse(''), null);
+  assert.equal(go.parse('Somewhere\x1f95\x1f10').lat, undefined, 'out-of-range coordinates are dropped, the name kept');
+});

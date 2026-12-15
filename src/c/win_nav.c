@@ -569,6 +569,31 @@ static const WindowHandlers HANDLERS = {
   .load = window_load, .appear = window_appear, .disappear = window_disappear, .unload = window_unload,
 };
 
+// Another app on the phone (Billy's companion, after it started Google Maps navigation) sends the
+// place it resolved: text = name, lat, lng, place id, address (0x1F between them), mode = travel mode.
+// The phone side here only hears the watch, so the watch hands it on, then opens navigation.
+void nav_go(DictionaryIterator *it) {
+  static uint32_t s_go_hash;
+  static time_t s_go_at;
+  const char *t = tuple_str(it, MESSAGE_KEY_text);
+  if (!t[0]) return;
+  uint32_t h = 5381;
+  for (const char *p = t; *p; p++) h = h * 33 + (uint8_t)*p;
+  time_t now = time(NULL);
+  if (h == s_go_hash && now - s_go_at < 15) return;   // the sender retries: one trip, not two
+  s_go_hash = h;
+  s_go_at = now;
+  int mode = tuple_int(it, MESSAGE_KEY_mode, -1);
+  if (mode < 0 || mode >= MODE_COUNT) mode = g_app.default_mode;
+  OutMsg m;
+  comm_msg_init(&m, CMD_GO);
+  m.mode = mode;
+  strncpy(m.text, t, sizeof(m.text) - 1);
+  comm_send(&m);   // queued ahead of the nav window's NAV_START, so JS knows the place first
+  pop_to_home();
+  nav_window_push(mode);
+}
+
 void nav_window_push(int mode) {
   if (s_window) window_stack_remove(s_window, false);
   // free memory: only home and the route overview stay underneath

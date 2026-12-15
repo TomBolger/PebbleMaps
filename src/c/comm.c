@@ -167,6 +167,9 @@ static void inbox_received(DictionaryIterator *it, void *ctx) {
     case CMD_VOICE:
       voice_handle(it);
       return;
+    case CMD_GO:
+      nav_go(it);
+      return;
     default:
       break;
   }

@@ -41,6 +41,8 @@ void route_window_push(int mode);
 
 // Turn-by-turn navigation
 void nav_window_push(int mode);
+// Another app on the phone says where to go (CMD_GO): tell JS, then navigate
+void nav_go(DictionaryIterator *it);
 
 // Info / error message screen
 void msg_window_push(IconId icon, const char *title, const char *body, bool pop_on_configured);

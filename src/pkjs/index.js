@@ -11,6 +11,7 @@ var google = require('./google');
 var msg = require('./msg');
 var settings = require('./settings');
 var nav = require('./nav');
+var go = require('./go');
 var Clay = require('./vendor/clay');
 var clayConfig = require('./clay-config');
 var clayComponents = require('./clay-components');
@@ -1206,6 +1207,15 @@ function onSelect(p) {
   sendPlace();
 }
 
+// Another app sent a place (go.js); the watch has already opened navigation, whose NAV_START follows.
+function onGo(p) {
+  var d = go.parse(p.text);
+  if (!d) return;
+  if (p.mode >= 0 && p.mode <= 3) d.mode = p.mode;
+  dest = d;
+  route = null;
+}
+
 function onPlaceMap(p) {
   var size = clampSize(p.width, p.height);
   withDest(function (err, d) {
@@ -1975,6 +1985,7 @@ function onMessage(e) {
       case CMD.AUTOCOMPLETE: onAutocomplete(p); break;
       case CMD.RESULTS_MAP: wimg = null; setMapVisible(true); onResultsMap(p); break;
       case CMD.SELECT: onSelect(p); break;
+      case CMD.GO: onGo(p); break;
       case CMD.PLACE_MAP: wimg = null; setMapVisible(true); onPlaceMap(p); break;
       case CMD.MODE_TIMES: onModeTimes(); break;
       case CMD.ROUTE: wimg = null; setMapVisible(true); onRoute(p); break;

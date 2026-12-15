@@ -37,6 +37,7 @@ enum {
   CMD_FOLLOW_MODE = 28,
   CMD_TRANSIT_INFO = 29,
   // phone -> watch
+  CMD_GO = 31,          // phone -> watch from another app (Billy's companion): navigate there now; forwarded to JS
   CMD_STATUS = 100,
   CMD_LIST = 101,
   CMD_MAP_BEGIN = 102,

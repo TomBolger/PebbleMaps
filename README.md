@@ -32,6 +32,16 @@ list show the next departures (press Select on the blue i). Hold Up/Down on the 
 navigating. On Pebble Time 2 and Round 2 you can also tap pins, places on the map and buttons.
 Pebble Time and Time Round show place info as text (no photos) and places as dots only, to save memory.
 
+### Navigating from another app
+
+Another app on your phone can send Pebble Maps a place and open navigation to it. Billy's
+Android companion does this when it starts Google Maps navigation for you, so the watch and the
+phone go to the same place. Send an AppMessage to Pebble Maps' UUID
+(`cce60bc9-e29f-4988-a83b-b4652291650d`; start the app first) with `cmd` (key 10000) = 31,
+`mode` (10003) = 0 drive, 1 walk, 2 bike or 3 transit, and `text` (10004) = name, latitude,
+longitude, Google place id and address, separated by the character 0x1F (at most 150 bytes; see
+`src/pkjs/go.js`). Coordinates may be empty: the address is then looked up.
+
 ## Google services used
 
 Maps Static API (map pictures), Places API (New) (search, places on the map, info and photos),
