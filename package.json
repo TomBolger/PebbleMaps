@@ -88,6 +88,16 @@
           "menuIcon": true
         }
       ]
+    },
+    "companionApp": {
+      "android": {
+        "url": "https://github.com/tombolger/Billy",
+        "apps": [
+          {
+            "package": "com.tombo.billyassistant.companion"
+          }
+        ]
+      }
     }
   },
   "scripts": {
