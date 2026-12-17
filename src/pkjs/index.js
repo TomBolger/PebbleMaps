@@ -67,10 +67,22 @@ var lastMk = '';
 
 var S = settings.get();
 
+// Watch Hub: hosted Google keys, linked by Billy Companion (CMD_MIRROR, num HUB, text "url<US>token";
+// empty text unlinks). Kept on this phone only; used only when you have no key of your own.
+var HUB_KEY = 'hubLink';
+function hubLink() { try { return JSON.parse(localStorage.getItem(HUB_KEY) || 'null'); } catch (e) { return null; } }
+function onHubLink(text) {
+  var parts = String(text || '').split('\u001f');
+  var link = parts.length === 2 && parts[0] && parts[1] ? { url: parts[0], token: parts[1] } : null;
+  try { if (link) localStorage.setItem(HUB_KEY, JSON.stringify(link)); else localStorage.removeItem(HUB_KEY); } catch (e) { /* ignore */ }
+  google.setHub(link);
+}
+
 function reloadSettings() {
   S = settings.get();
   var key = S.apiKey || dev.testKey || '';
   google.setKey(key);
+  google.setHub(hubLink());
   google.setLanguage(S.language);
 }
 
@@ -1229,6 +1241,7 @@ function relay(kind, extra) {
 function sendMirrorPrefs() { relay(P.RELAY.PREFS, { flags: mirror.prefBits(S.mirror) }); }
 
 function onMirror(p) {
+  if (p.num === P.MIRROR.HUB) { onHubLink(p.text); return; }
   if (p.num === P.MIRROR.GUIDE) {
     if (navigator_ && navigator_.route && navigator_.route.follow) navigator_.setGuide(mirror.parseGuide(p.text));
     return;

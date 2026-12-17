@@ -40,11 +40,27 @@ function setLanguage(lang) {
 }
 function language() { return config.language; }
 
-function hasKey() { return !!config.key; }
+// Watch Hub (hosted keys, through Billy Companion): used only when there's no key of your own.
+// {url, token}: the token is this app's device token; it's sent only to the hub, never shown.
+var hub = null;
+function setHub(h) { hub = h && /^https:\/\/[^\s\/]+/.test(h.url || '') && h.token ? { url: String(h.url).replace(/\/+$/, ''), token: String(h.token) } : null; }
+function hosted() { return !config.key && !!hub; }
+// The key for a request: your own in a header, or the hub's device token.
+function keyHeaders(h) {
+  h = h || {};
+  if (hosted()) h.Authorization = 'Bearer ' + hub.token;
+  else h['X-Goog-Api-Key'] = config.key;
+  return h;
+}
+// For the services that take the key in the address: nothing when hosted (the token goes in a header).
+function keyQuery(sep) { return hosted() ? '' : sep + 'key=' + encodeURIComponent(config.key); }
+function hubHeaders() { return hosted() ? { Authorization: 'Bearer ' + hub.token } : {}; }
+function hasKey() { return !!config.key || !!hub; }
 function isTest() { return !!config.base; }
 
 function url(service, path) {
   if (config.base) return config.base + '/' + service + path;
+  if (hosted()) return hub.url + '/p/' + service + path;
   var hosts = {
     places: 'https://places.googleapis.com',
     routes: 'https://routes.googleapis.com',
@@ -72,6 +88,9 @@ function friendlyError(status, body, apiName) {
     msg = String(body || '').substr(0, 300);
   }
   var all = (msg + ' ' + reason).toLowerCase();
+  if (status === 402 || reason.indexOf('CREDITS') >= 0) {
+    return { code: P.ERR.API, title: 'Credits ran out', text: 'Your Watch Hub credits ran out. Add credit in Billy Companion (Watch Hub), or paste your own Maps key in Settings.' };
+  }
   if (status === 0) {
     return { code: P.ERR.NETWORK, title: 'No connection', text: 'Your phone couldn\'t reach Google. Check its internet connection and try again.' };
   }
@@ -144,11 +163,10 @@ function postJSON(service, path, fieldMask, body, apiName, cb) {
   request({
     method: 'POST',
     url: url(service, path),
-    headers: {
+    headers: keyHeaders({
       'Content-Type': 'application/json',
-      'X-Goog-Api-Key': config.key,
       'X-Goog-FieldMask': fieldMask
-    },
+    }),
     body: JSON.stringify(body)
   }, function (err, text) {
     if (err) return cb(friendlyError(err.status, err.body, apiName));
@@ -159,7 +177,7 @@ function postJSON(service, path, fieldMask, body, apiName, cb) {
 }
 
 function getJSON(service, path, apiName, cb) {
-  request({ url: url(service, path) }, function (err, text) {
+  request({ url: url(service, path), headers: hubHeaders() }, function (err, text) {
     if (err) return cb(friendlyError(err.status, err.body, apiName));
     var j;
     try { j = JSON.parse(text); } catch (e) { return cb(friendlyError(500, 'Bad response', apiName)); }
@@ -171,13 +189,13 @@ function getJSON(service, path, apiName, cb) {
 }
 
 // Binary GET with a fallback for phone apps without arraybuffer support
-function getBinary(u, cb) {
-  request({ url: u, binary: 'arraybuffer', timeout: 25000 }, function (err, body) {
+function getBinary(u, cb, headers) {
+  request({ url: u, binary: 'arraybuffer', timeout: 25000, headers: headers }, function (err, body) {
     if (!err && body && typeof body !== 'string' && body.byteLength !== undefined) {
       return cb(null, new Uint8Array(body));
     }
     if (err && err.status !== 200) return cb(err);
-    request({ url: u, binary: 'text', timeout: 25000 }, function (err2, text) {
+    request({ url: u, binary: 'text', timeout: 25000, headers: headers }, function (err2, text) {
       if (err2) return cb(err2);
       var out = new Uint8Array(text.length);
       for (var i = 0; i < text.length; i++) out[i] = text.charCodeAt(i) & 0xff;
@@ -284,10 +302,9 @@ function placeDetails(placeId, token, cb) {
   var path = '/v1/places/' + encodeURIComponent(placeId) + (token ? '?sessionToken=' + encodeURIComponent(token) : '');
   request({
     url: url('places', path),
-    headers: {
-      'X-Goog-Api-Key': config.key,
+    headers: keyHeaders({
       'X-Goog-FieldMask': 'id,displayName,formattedAddress,shortFormattedAddress,location,primaryTypeDisplayName'
-    }
+    })
   }, function (err, text) {
     if (err) return cb(friendlyError(err.status, err.body, 'Places API'));
     var j;
@@ -349,7 +366,7 @@ function txt(o) { return (o && (o.text || '')) || ''; }
 function placeInfo(placeId, cb) {
   request({
     url: url('places', '/v1/places/' + encodeURIComponent(placeId) + '?languageCode=' + config.language),
-    headers: { 'X-Goog-Api-Key': config.key, 'X-Goog-FieldMask': INFO_FIELDS }
+    headers: keyHeaders({ 'X-Goog-FieldMask': INFO_FIELDS })
   }, function (err, text) {
     if (err) return cb(friendlyError(err.status, err.body, 'Places API'));
     var j;
@@ -388,7 +405,7 @@ function placeInfo(placeId, cb) {
 // A place photo (JPEG bytes), sized to fit within maxW x maxH
 function placePhoto(name, maxW, maxH, cb) {
   var path = '/v1/' + name + '/media?skipHttpRedirect=true&maxWidthPx=' + Math.round(maxW) + '&maxHeightPx=' + Math.round(maxH);
-  request({ url: url('places', path), headers: { 'X-Goog-Api-Key': config.key } }, function (err, text) {
+  request({ url: url('places', path), headers: keyHeaders({}) }, function (err, text) {
     if (err) return cb(friendlyError(err.status, err.body, 'Places API'));
     var j;
     try { j = JSON.parse(text); } catch (e) { return cb(friendlyError(500, 'Bad response', 'Places API')); }
@@ -407,7 +424,7 @@ function tts(text, cb) {
   request({
     method: 'POST',
     url: url('tts', '/v1/text:synthesize'),
-    headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': config.key },
+    headers: keyHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({
       input: { text: text },
       voice: { languageCode: lang, ssmlGender: 'FEMALE' },
@@ -425,7 +442,7 @@ function tts(text, cb) {
 // --- Geocoding API --------------------------------------------------------
 function geocode(address, cb) {
   getJSON('maps', '/maps/api/geocode/json?address=' + encodeURIComponent(address) +
-    '&key=' + encodeURIComponent(config.key), 'Geocoding API', function (err, j) {
+    keyQuery('&'), 'Geocoding API', function (err, j) {
     if (err) return cb(err);
     var r = (j.results || [])[0];
     if (!r) return cb(null, null);
@@ -438,7 +455,7 @@ function geocode(address, cb) {
 
 function reverseGeocode(loc, cb) {
   getJSON('maps', '/maps/api/geocode/json?latlng=' + loc[0] + ',' + loc[1] +
-    '&key=' + encodeURIComponent(config.key), 'Geocoding API', function (err, j) {
+    keyQuery('&'), 'Geocoding API', function (err, j) {
     if (err) return cb(err);
     var r = (j.results || [])[0];
     cb(null, r ? { address: r.formatted_address, placeId: r.place_id } : null);
@@ -622,7 +639,7 @@ function staticMapUrl(opts) {
     q.push('path=' + encodeURIComponent('color:' + color + '|weight:' + (opts.style === 'bw' ? 4 : 5) + '|enc:' + enc));
   }
   if (opts.markers) opts.markers.forEach(function (m) { q.push('markers=' + encodeURIComponent(m)); });
-  q.push('key=' + encodeURIComponent(config.key));
+  if (!hosted()) q.push('key=' + encodeURIComponent(config.key));
   return url('maps', '/maps/api/staticmap?' + q.join('&'));
 }
 
@@ -630,7 +647,7 @@ function staticMap(opts, cb) {
   getBinary(staticMapUrl(opts), function (err, bytes) {
     if (err) return cb(friendlyError(err.status, err.body, 'Maps Static API'));
     cb(null, bytes);
-  });
+  }, hubHeaders());
 }
 
 // Check every service the key needs. cb(results) with {name, ok, error}
@@ -665,6 +682,8 @@ module.exports = {
   transitDepartures: transitDepartures,
   setKey: setKey,
   hasKey: hasKey,
+  setHub: setHub,
+  hosted: hosted,
   isTest: isTest,
   searchText: searchText,
   searchNearby: searchNearby,

@@ -14,7 +14,7 @@ module.exports = {
   // CMD_GO flags (Billy's companion): the phone is navigating there too, Billy sent it, Billy was told
   // "watch only", follow Google Maps (the phone knows the route, not the place)
   GO_FLAG: { PHONE_NAV: 1, BILLY: 2, NO_MIRROR: 4, FOLLOW: 8 },
-  MIRROR: { GUIDE: 1, ENDED: 2 },          // CMD_MIRROR num
+  MIRROR: { GUIDE: 1, ENDED: 2, HUB: 3 },  // CMD_MIRROR num (HUB: Billy Companion's Watch Hub link)
   RELAY: { PREFS: 1, NAVIGATE: 2, STOPPED: 3 },   // CMD_RELAY num (for Billy's companion)
   MODE_USE_DEFAULT: 9,
   MODE_NAMES: ['Drive', 'Walk', 'Bike', 'Transit'],
