@@ -36,7 +36,7 @@ var THEME_CSS = [
   '.pm-dots{display:inline-flex;gap:6px;margin-top:10px;}',
   '.pm-dots i{width:9px;height:9px;border-radius:50%;display:inline-block;}',
   // status pill
-  '.pm-status{text-align:left;display:flex;align-items:center;gap:10px;margin:8px 0 4px;box-sizing:border-box;padding:12px 14px;border-radius:12px;font-size:15px;line-height:1.35;}',
+  '.pm-status{text-align:left;display:flex;align-items:center;gap:10px;margin:8px 14px 4px;box-sizing:border-box;padding:12px 14px;border-radius:12px;font-size:15px;line-height:1.35;}',
   '.pm-status.ok{background:#e6f4ea;color:#137333;}',
   '.pm-status.todo{background:#fef7e0;color:#7a4f01;}',
   '.pm-status b{display:block;font-size:16px;}',
@@ -47,7 +47,6 @@ var THEME_CSS = [
   '.pm-guide .pm-mini{display:none;text-align:center;}',
   '.pm-guide.collapsed .pm-mini{display:block;}',
   '.pm-guide.collapsed .pm-full{display:none;}',
-  '.section.pm-folded{background:transparent!important;box-shadow:none!important;margin-top:8px!important;}',
   '.pm-show,.pm-hide{min-width:0!important;margin:4px auto!important;padding:6px 14px!important;font-size:14px!important;background:#e8f0fe!important;color:#1a73e8!important;font-weight:600;}',
   '.pm-hide-row{text-align:center;}',
   '.pm-guide .intro{color:#3c4043;font-size:15px;line-height:1.5;margin:6px 0 10px;}',
@@ -74,12 +73,10 @@ var THEME_CSS = [
   '.pm-link .note{font-size:13px;color:#188038;font-weight:600;}',
   '.pm-link button.copy{min-width:0;margin:0;background:#fff!important;color:#1a73e8!important;border:1px solid #dadce0!important;padding:7px 12px!important;font-size:14px!important;}',
   '.pm-link .url{display:block;width:100%;font-size:12px;color:#5f6368;word-break:break-all;-webkit-user-select:all;user-select:all;}',
-  '.pm-jump{margin-top:12px;}',
   '.pm-keytest .voice{font-size:14px;line-height:1.4;margin-top:8px;border-radius:10px;}',
   '.pm-keytest .voice.ok{color:#188038;}',
   '.pm-keytest .voice.wait{color:#5f6368;}',
   '.pm-keytest .voice.bad{color:#a50e0e;background:#fce8e6;padding:10px 12px;}',
-  '.pm-jump button{background:#fef7e0!important;color:#3c4043!important;border:1px solid #f9ab00!important;border-radius:20px;padding:8px 16px!important;font-size:15px!important;}',
   '.pm-check{display:flex!important;align-items:center;justify-content:flex-start!important;gap:8px;padding:8px 0 0!important;font-size:14px;color:#1e8e3e;font-weight:600;}',
   '.pm-check input{width:20px;height:20px;}',
   '.pm-chip{display:inline-block;background:#f1f3f4;border-radius:6px;padding:1px 6px;font-weight:600;color:#202124;}',
@@ -92,6 +89,68 @@ var THEME_CSS = [
   '.pm-keytest .msg.wait{background:#f1f3f4;color:#3c4043;}',
   '.pm-keytest .mapbox{margin-top:10px;border-radius:12px;overflow:hidden;border:1px solid #dadce0;display:none;}',
   '.pm-keytest .mapbox img{display:block;width:100%;}',
+  // Google services choice (top of the page)
+  '.pm-src{padding:14px 14px 12px;}',
+  '.pm-src-h{font-size:19px;font-weight:600;color:#202124;margin:0 0 2px;}',
+  '.pm-src-sub{font-size:14px;color:#5f6368;margin:0 0 10px;line-height:1.4;}',
+  '.pm-opt{display:flex;gap:12px;align-items:flex-start;border:1.5px solid #dadce0;border-radius:12px;padding:12px;margin:8px 0;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:border-color .15s,background .15s;}',
+  '.pm-opt .dot{flex:0 0 20px;height:20px;border-radius:50%;border:2px solid #80868b;box-sizing:border-box;margin-top:1px;position:relative;}',
+  '.pm-opt.on{border-color:#1a73e8;background:#f4f8ff;}',
+  '.pm-opt.on .dot{border-color:#1a73e8;}',
+  '.pm-opt.on .dot:after{content:"";position:absolute;left:3px;top:3px;width:10px;height:10px;border-radius:50%;background:#1a73e8;}',
+  '.pm-opt .tx{flex:1;min-width:0;}',
+  '.pm-opt .tt{display:block;font-size:16px;font-weight:600;color:#202124;}',
+  '.pm-opt .d{display:block;font-size:14px;color:#5f6368;line-height:1.45;margin-top:3px;}',
+  '.pm-opt .hs{display:none;font-size:13px;line-height:1.4;margin-top:8px;border-radius:8px;padding:7px 9px;}',
+  '.pm-opt.on .hs{display:block;}',
+  '.pm-opt .hs.ok{background:#e6f4ea;color:#137333;}',
+  '.pm-opt .hs.todo{background:#fef7e0;color:#7a4f01;}',
+  '.pm-src-off{display:none;font-size:13px;color:#80868b;text-align:center;margin:10px 0 0;}',
+  '.pm-hubmode .pm-src-off{display:block;}',
+  '.pm-hubmode .pm-api{display:none!important;}',
+  // small print under a heading
+  '.pm-sub{font-size:14px;color:#5f6368;line-height:1.45;}',
+  // Clay's own checkboxes, in the page's blue
+  '.component-checkbox .checkbox-group input:checked+i{border-color:#1a73e8!important;background:#1a73e8!important;}',
+  '.component-checkbox .checkbox-group i{border-color:#80868b!important;border-radius:4px!important;}',
+  '.component-checkbox .checkbox-group label{padding:9px 6px!important;}',
+  '.component-checkbox .checkbox-group .label{font-size:15px!important;color:#202124;}',
+  '.component-checkbox>.label{font-weight:500;}',
+  '.component-radio .radio-group input:checked+i{border-color:#1a73e8!important;}',
+  '.component-radio .radio-group input:checked+i:after{background:#1a73e8!important;}',
+  // help
+  '.pm-help{padding:0 14px 10px;}',
+  '.pm-help details{border-bottom:1px solid #e8eaed;}',
+  '.pm-help details:last-child{border-bottom:0;}',
+  '.pm-help summary{list-style:none;display:flex;align-items:center;justify-content:space-between;padding:12px 0;font-size:16px;font-weight:500;color:#202124;cursor:pointer;}',
+  '.pm-help summary::-webkit-details-marker{display:none;}',
+  '.pm-help summary:after{content:"›";color:#5f6368;font-size:20px;transition:transform .2s;}',
+  '.pm-help details[open] summary:after{transform:rotate(90deg);}',
+  '.pm-help .a{font-size:14px;color:#3c4043;line-height:1.55;padding:0 0 12px;}',
+  '.pm-help .a p{margin:0 0 6px;}',
+  '.pm-help .k{display:inline-block;background:#f1f3f4;border-radius:6px;padding:0 6px;font-weight:600;color:#202124;}',
+  // simplified pictures of Google Cloud in the setup steps
+  '.pm-shot{border:1px solid #dadce0;border-radius:10px;overflow:hidden;margin:10px 0 6px;background:#fff;font-size:13px;color:#3c4043;line-height:1.35;box-shadow:0 1px 2px rgba(60,64,67,.15);}',
+  '.pm-shot .bar{background:#f1f3f4;padding:5px 8px;font-size:11px;color:#5f6368;display:flex;gap:4px;align-items:center;}',
+  '.pm-shot .bar i{width:7px;height:7px;border-radius:50%;background:#dadce0;display:inline-block;flex:0 0 7px;}',
+  '.pm-shot .bar span{margin-left:6px;background:#fff;border-radius:10px;padding:1px 8px;flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}',
+  '.pm-shot .pg{padding:10px 12px 12px;}',
+  '.pm-shot .ttl{font-size:15px;color:#202124;margin-bottom:10px;}',
+  '.pm-shot .fld{border:1px solid #80868b;border-radius:4px;padding:7px 8px;margin:6px 0 4px;position:relative;color:#202124;}',
+  '.pm-shot .fld small{position:absolute;top:-8px;left:6px;background:#fff;padding:0 3px;font-size:10px;color:#1a73e8;}',
+  '.pm-shot .btn{display:inline-block;border-radius:4px;padding:5px 12px;font-weight:600;font-size:12px;margin:6px 6px 0 0;}',
+  '.pm-shot .btn.p{background:#1a73e8;color:#fff;}',
+  '.pm-shot .btn.o{border:1px solid #dadce0;color:#1a73e8;}',
+  '.pm-shot .hl{box-shadow:0 0 0 3px #fbbc04;border-radius:4px;}',
+  '.pm-shot .row{display:flex;align-items:center;gap:8px;padding:3px 0;}',
+  '.pm-shot .menu{border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.25);display:inline-block;margin-top:8px;background:#fff;}',
+  '.pm-shot .menu div{padding:7px 14px;}',
+  '.pm-shot .rad{flex:0 0 12px;width:12px;height:12px;border-radius:50%;border:2px solid #5f6368;box-sizing:border-box;display:inline-block;}',
+  '.pm-shot .rad.on{border:4px solid #1a73e8;}',
+  '.pm-shot .ok{color:#188038;font-weight:600;}',
+  '.pm-shot .key{font-family:monospace;background:#f1f3f4;border-radius:4px;padding:5px 8px;display:flex;justify-content:space-between;align-items:center;margin-top:6px;}',
+  '.pm-shot .lbl{font-size:12px;font-weight:600;color:#202124;margin-top:8px;}',
+  '.pm-shot .cap{font-size:11px;color:#80868b;text-align:center;padding:5px;border-top:1px solid #f1f3f4;}',
   // favorites
   '.pm-favs{padding:4px 14px 14px;}',
   '.pm-fav{border:1px solid #e8eaed;border-radius:12px;padding:10px 12px;margin:10px 0;background:#fff;}',
@@ -145,98 +204,153 @@ module.exports = [
       '<p>Google Maps directions on your wrist</p>',
       '<div class="pm-dots"><i style="background:#4285f4"></i><i style="background:#ea4335"></i>',
       '<i style="background:#fbbc04"></i><i style="background:#34a853"></i></div>',
-      '<div class="pm-jump" style="display:none"><button type="button">🔑 Set up your Google key ↓</button></div>',
       '</div>'
     ].join(''),
-    manipulator: staticManipulator(),
+    manipulator: staticManipulator()
+  },
+
+  // How Pebble Maps reaches Google: your own key, or Watch Hub through Billy Companion.
+  // Stored as apiSource 'own' | 'hub' (older 'auto' is turned into one of them here).
+  {
+    name: 'pmsource',
+    template: [
+      '<div class="pm-src">',
+      '<input type="hidden" data-manipulator-target>',
+      '<div class="pm-src-h">Google Maps services</div>',
+      '<div class="pm-src-sub">Maps, places and directions come from Google. Pick how to connect:</div>',
+      '<div class="pm-opt" data-v="own" role="radio" tabindex="0"><span class="dot"></span><span class="tx">',
+      '<span class="tt">Bring Your Own APIs</span>',
+      '<span class="d">Free for individual use, but takes some techy setup: a Google Cloud account with billing turned on, and a key you paste here. About 10 minutes, once.</span>',
+      '</span></div>',
+      '<div class="pm-opt" data-v="hub" role="radio" tabindex="0"><span class="dot"></span><span class="tx">',
+      '<span class="tt">Use Watch Hub with Billy Companion</span>',
+      '<span class="d">Almost no setup. You\'re charged only your exact usage, at Google\'s published prices, from credits that never expire. The same sign-in also sets up Billy and the AdaptiveInfo watchface.</span>',
+      '<span class="hs"></span>',
+      '</span></div>',
+      '<div class="pm-src-off">Disable Watch Hub to view API settings</div>',
+      '</div>'
+    ].join(''),
+    manipulator: {
+      get: function () {
+        return this.$manipulatorTarget[0].value || 'auto';
+      },
+      set: function (value) {
+        var input = this.$manipulatorTarget[0];
+        var v = String(value || 'auto');
+        if (input.value === v) return this;
+        input.value = v;
+        if (this.$element[0]._pmPaint) this.$element[0]._pmPaint(v);
+        this.trigger('change');
+        return this;
+      },
+      hide: function () { this.$element.set('+hide'); return this; },
+      show: function () { this.$element.set('-hide'); return this; }
+    },
     initialize: function (minified, clay) {
+      var self = this;
       var root = this.$element[0];
-      var jump = root.querySelector('.pm-jump');
-      jump.querySelector('button').addEventListener('click', function () {
-        var target = document.getElementById('pm-key-area');
-        if (target && target.scrollIntoView) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      var ud = (clay.meta && clay.meta.userData) || {};
+      var opts = root.querySelectorAll('.pm-opt');
+      var hs = root.querySelector('.hs');
+      if (ud.hub) {
+        hs.className = 'hs ok';
+        hs.textContent = '✓ Linked. Billy Companion has signed this phone in to Watch Hub.';
+      } else {
+        hs.className = 'hs todo';
+        hs.textContent = 'Not linked yet. In Billy Companion (Android), sign in to Watch Hub and tick "Use with Pebble Maps", then open Pebble Maps on your watch once.';
+      }
+      root._pmPaint = function (v) {
+        Array.prototype.forEach.call(opts, function (o) {
+          var on = o.getAttribute('data-v') === v;
+          o.className = 'pm-opt' + (on ? ' on' : '');
+          o.setAttribute('aria-checked', on ? 'true' : 'false');
+        });
+        var body = document.body;
+        if (body) {
+          if (v === 'hub') body.classList.add('pm-hubmode');
+          else body.classList.remove('pm-hubmode');
+        }
+      };
+      Array.prototype.forEach.call(opts, function (o) {
+        function pick() { self.set(o.getAttribute('data-v')); }
+        o.addEventListener('click', pick);
+        o.addEventListener('keydown', function (e) { if (e.keyCode === 13 || e.keyCode === 32) { e.preventDefault(); pick(); } });
       });
       clay.on(clay.EVENTS.AFTER_BUILD, function () {
-        var item = clay.getItemByMessageKey('apiKey');
-        function refresh() {
-          var v = item ? String(item.get() || '').trim() : '';
-          jump.style.display = (v || window.pmSetupFirst) ? 'none' : 'block';
+        // The key setup card hides while Watch Hub is picked
+        var area = document.getElementById('pm-key-area');
+        var sec = area && area.parentNode;
+        while (sec && sec.className && String(sec.className).indexOf('section') < 0) sec = sec.parentNode;
+        if (sec && sec.classList) sec.classList.add('pm-api');
+        var v = self.get();
+        if (v !== 'hub' && v !== 'own') {
+          // first visit, or the old "Automatic" setting: Watch Hub when it's linked and there's no key
+          var key = clay.getItemByMessageKey('apiKey');
+          var has = key && String(key.get() || '').trim();
+          v = ud.hub && !has ? 'hub' : 'own';
+          self.set(v);
         }
-        if (item) {
-          item.on('change', refresh);
-          var input = item.$manipulatorTarget[0];
-          if (input) input.addEventListener('input', refresh);
-        }
-        refresh();
+        root._pmPaint(v);
       });
     }
   },
 
-  // Key status ("You're all set" / "Let's get you set up"), shown with the key box
+  // Key status at the top of the key card. Once the key works, the card shrinks to this
+  // status with "Change key" and "Setup steps" buttons.
   {
     name: 'pmstatus',
-    template: '<div id="pm-key-area"><div class="pm-status todo" id="pm-status"></div></div>',
+    template: '<div id="pm-key-area"><div class="pm-status todo" id="pm-status"></div>' +
+      '<div class="pm-hide-row pm-keybtns" style="display:none"><button type="button" class="pm-show pm-chg">Change key</button></div></div>',
     manipulator: staticManipulator(),
     initialize: function (minified, clay) {
       var root = this.$element[0];
       clay.on(clay.EVENTS.AFTER_BUILD, function () {
         var item = clay.getItemByMessageKey('apiKey');
-        var src = clay.getItemByMessageKey('apiSource');
         var status = root.querySelector('#pm-status');
-        var linked = !!((clay.meta && clay.meta.userData) || {}).hub;
+        var btns = root.querySelector('.pm-keybtns');
+        var ud = (clay.meta && clay.meta.userData) || {};
+        var test = document.querySelector('.pm-keytest');
+        function keyNow() { return item ? String(item.get() || '').trim() : ''; }
+        function works(v) {
+          if (!v) return false;
+          if (ud.keyOk) return true;
+          try { return localStorage.getItem('pm-key-ok') === v; } catch (e) { return false; }
+        }
         function refresh() {
-          var v = String(item.get() || '').trim(), s = src ? String(src.get() || 'auto') : 'auto';
-          if (linked && (s === 'hub' || (s === 'auto' && !v))) {
+          var v = keyNow();
+          if (works(v)) {
             status.className = 'pm-status ok';
-            status.innerHTML = '<span class="ic">✅</span><span><b>Using Watch Hub</b>' +
-              'Google is paid from your Watch Hub credits (signed in through Billy Companion). No key needed.</span>';
-          } else if (s === 'hub') {
-            status.className = 'pm-status todo';
-            status.innerHTML = '<span class="ic">🔗</span><span><b>Watch Hub isn\'t linked yet</b>' +
-              'Sign in to Watch Hub in Billy Companion (with Pebble Maps ticked).' + (v ? ' Your key works until then.' : '') + '</span>';
+            status.innerHTML = '<span class="ic">✅</span><span><b>Your Google key works</b>' +
+              'Pebble Maps uses it for maps, places and directions.</span>';
           } else if (v) {
             status.className = 'pm-status ok';
-            status.innerHTML = '<span class="ic">✅</span><span><b>You\'re all set</b>' +
-              'Your Google key is saved.</span>';
+            status.innerHTML = '<span class="ic">🔑</span><span><b>Key saved</b>' +
+              'The check below shows whether Google accepts it.</span>';
           } else {
             status.className = 'pm-status todo';
             status.innerHTML = '<span class="ic">🔑</span><span><b>Let\'s get you set up</b>' +
-              'Pebble Maps uses your own Google Maps key. Follow the steps below — about 10 minutes, one time only.</span>';
+              'Follow the steps below to make your own Google Maps key, then paste it at the end.</span>';
           }
         }
-        if (src) src.on('change', refresh);
         if (item) {
           item.on('change', refresh);
           var input = item.$manipulatorTarget[0];
           if (input) input.addEventListener('input', refresh);
-          refresh();
         }
-        // Once the key works, fold this section into one small button (like the instructions)
-        var section = root.parentElement;
-        var have = item ? String(item.get() || '').trim() : '';
-        var ud = (clay.meta && clay.meta.userData) || {};
-        var works = !!have && !!ud.keyOk;
-        try { if (!!have && localStorage.getItem('pm-key-ok') === have) works = true; } catch (e) { /* no storage */ }
-        if (section && works) {
-          var mini = document.createElement('div');
-          mini.className = 'pm-hide-row';
-          mini.innerHTML = '<button type="button" class="pm-show">Show Maps key</button>';
-          var hideRow = document.createElement('div');
-          hideRow.className = 'pm-hide-row';
-          hideRow.innerHTML = '<button type="button" class="pm-hide">Hide Maps key</button>';
-          section.appendChild(hideRow);
-          section.appendChild(mini);
-          var fold = function (on) {
-            Array.prototype.forEach.call(section.children, function (ch) {
-              if (ch !== mini) ch.style.display = on ? 'none' : '';
-            });
-            mini.style.display = on ? 'block' : 'none';
-            if (on) section.classList.add('pm-folded');
-            else section.classList.remove('pm-folded');
-          };
-          mini.querySelector('button').addEventListener('click', function () { fold(false); });
-          hideRow.querySelector('button').addEventListener('click', function () { fold(true); });
-          fold(true);
+        window.addEventListener('pm-key-ok', refresh);
+        refresh();
+        // A working key: hide the box and the check until "Change key"
+        if (item && works(keyNow())) {
+          item.hide();
+          if (test) test.style.display = 'none';
+          btns.style.display = 'block';
+          btns.querySelector('button').addEventListener('click', function () {
+            item.show();
+            if (test) test.style.display = '';
+            btns.style.display = 'none';
+            var t = item.$manipulatorTarget[0];
+            if (t && t.focus) t.focus();
+          });
         }
       });
     }
@@ -247,11 +361,10 @@ module.exports = [
     name: 'pmguide',
     template: [
       '<div class="pm-guide">',
-      '<div class="pm-mini"><button type="button" class="pm-show">Show setup instructions</button></div>',
+      '<div class="pm-mini"><button type="button" class="pm-show">Setup steps</button></div>',
       '<div class="pm-full">',
-      '<h4 class="pm-gh">Get your Google Maps key</h4>',
-      '<p class="intro">Google charges apps for map data, so instead of a subscription, Pebble Maps lets you use ',
-      '<b>your own Google key</b>. Google gives every key a free monthly allowance, and normal personal use usually stays within it. Anything beyond it is billed to your card.</p>',
+      '<p class="intro">Your key lets Pebble Maps ask Google for maps and directions, billed to your own Google account. ',
+      'Google gives every key a free monthly allowance, and normal personal use usually stays within it.</p>',
 
       '<div class="pm-need"><b>You will need:</b><br>',
       '• A Google account (your Gmail login works)<br>',
@@ -276,6 +389,12 @@ module.exports = [
       '<ol start="2"><li>In <b>Project name</b>, type <span class="pm-chip">Pebble Maps</span></li>',
       '<li>Leave everything else alone and tap <span class="pm-chip">Create</span>.</li>',
       '<li>Wait about 30 seconds. At the top of the page, make sure it says <b>Pebble Maps</b>. If not, tap the project name at the top and pick Pebble Maps.</li></ol>',
+      '<div class="pm-shot"><div class="bar"><i></i><i></i><i></i><span>console.cloud.google.com/projectcreate</span></div><div class="pg">' +
+      '<div class="ttl">New Project</div>' +
+      '<div class="fld hl"><small>Project name *</small>Pebble Maps</div>' +
+      '<div style="font-size:11px;color:#5f6368;margin:6px 0 2px">Location: No organization</div>' +
+      '<span class="btn p hl">Create</span><span class="btn o">Cancel</span></div>' +
+      '<div class="cap">Simplified picture: Google\'s page may look a little different.</div></div>',
       '</div></details>',
 
       // Step 3
@@ -286,6 +405,11 @@ module.exports = [
       '<ol start="2"><li>Tap <span class="pm-chip">Link a billing account</span>, then <span class="pm-chip">Create billing account</span> (or pick one you already have).</li>',
       '<li>Follow Google\'s screens: your name, address, and card.</li>',
       '<li>When it asks which project to use, choose <b>Pebble Maps</b>.</li></ol>',
+      '<div class="pm-shot"><div class="bar"><i></i><i></i><i></i><span>console.cloud.google.com/billing/linkedaccount</span></div><div class="pg">' +
+      '<div class="ttl">Billing</div>' +
+      '<div>This project has no billing account.</div>' +
+      '<span class="btn p hl">Link a billing account</span></div>' +
+      '<div class="cap">Simplified picture: Google\'s page may look a little different.</div></div>',
       '<div class="tip">If Google gives you a free trial and later shows an <b>"Activate full account"</b> button, tap it — otherwise your key stops when the trial ends. You still only pay if you go over the free allowance (see below), and step 6 adds an email alert just in case.</div>',
       '</div></details>',
 
@@ -295,6 +419,15 @@ module.exports = [
       '<div class="pm-link" data-url="https://console.cloud.google.com/flows/enableapi?apiid=static-maps-backend.googleapis.com,places.googleapis.com,routes.googleapis.com,geocoding-backend.googleapis.com,texttospeech.googleapis.com"></div>',
       '<ol><li>Check the project at the top says <b>Pebble Maps</b>.</li>',
       '<li>Tap <span class="pm-chip">Next</span>, then <span class="pm-chip">Enable</span>.</li></ol>',
+      '<div class="pm-shot"><div class="bar"><i></i><i></i><i></i><span>console.cloud.google.com/flows/enableapi</span></div><div class="pg">' +
+      '<div class="ttl">Enable access to these APIs</div>' +
+      '<div class="row"><span class="ok">✓</span>Maps Static API</div>' +
+      '<div class="row"><span class="ok">✓</span>Places API (New)</div>' +
+      '<div class="row"><span class="ok">✓</span>Routes API</div>' +
+      '<div class="row"><span class="ok">✓</span>Geocoding API</div>' +
+      '<div class="row"><span class="ok">✓</span>Cloud Text-to-Speech API</div>' +
+      '<span class="btn p hl">Enable</span></div>' +
+      '<div class="cap">Simplified picture: Google\'s page may look a little different.</div></div>',
       '<p>That turns on:</p><ul style="padding-left:18px;margin:4px 0">',
       '<li><b>Maps Static API</b> — the map pictures</li>',
       '<li><b>Places API (New)</b> — searching for places</li>',
@@ -312,10 +445,28 @@ module.exports = [
       '<ol start="2"><li>Tap <span class="pm-chip">+ Create credentials</span> at the top, then <span class="pm-chip">API key</span>.</li>',
       '<li>If it asks for a name, type <span class="pm-chip">Pebble Maps</span>. If you see a box about a "service account", leave it <b>unticked</b>.</li>',
       '<li>Your key appears. It starts with <b>AIza</b> and is about 39 letters and numbers long. Tap the <b>copy</b> icon next to it.</li></ol>',
+      '<div class="pm-shot"><div class="bar"><i></i><i></i><i></i><span>console.cloud.google.com/apis/credentials</span></div><div class="pg">' +
+      '<div class="ttl">Credentials</div>' +
+      '<span class="btn o hl">+ Create credentials</span><br>' +
+      '<div class="menu"><div class="hl">API key</div><div>OAuth client ID</div><div>Service account</div></div>' +
+      '<div class="lbl">API key created</div>' +
+      '<div class="key"><span>AIzaSy••••••••••••••••••••</span><span class="hl" style="padding:0 4px">⧉</span></div></div>' +
+      '<div class="cap">Simplified picture: Google\'s page may look a little different.</div></div>',
       '<p><b>Make it safer (recommended):</b></p><ol>',
       '<li>Tap the key\'s name (or <span class="pm-chip">Edit API key</span>).</li>',
       '<li>Under <b>API restrictions</b>, choose <span class="pm-chip">Restrict key</span> and tick the five services from step 4.</li>',
       '<li>Tap <span class="pm-chip">Save</span>.</li></ol>',
+      '<div class="pm-shot"><div class="bar"><i></i><i></i><i></i><span>console.cloud.google.com/apis/credentials/key</span></div><div class="pg">' +
+      '<div class="ttl">Edit API key</div>' +
+      '<div class="lbl">Application restrictions</div>' +
+      '<div class="row"><span class="rad on"></span><span class="hl" style="padding:0 3px">None</span></div>' +
+      '<div class="row"><span class="rad"></span>Websites</div>' +
+      '<div class="row"><span class="rad"></span>Android apps</div>' +
+      '<div class="lbl">API restrictions</div>' +
+      '<div class="row"><span class="rad"></span>Don\'t restrict key</div>' +
+      '<div class="row"><span class="rad on"></span><span class="hl" style="padding:0 3px">Restrict key</span><span style="color:#5f6368">then tick the five services</span></div>' +
+      '<span class="btn p hl">Save</span></div>' +
+      '<div class="cap">Simplified picture: Google\'s page may look a little different.</div></div>',
       '<div class="warn">Leave <b>Application restrictions</b> set to <b>None</b>. "Websites", "Android apps" or "iOS apps" will block Pebble Maps.</div>',
       '</div></details>',
 
@@ -331,25 +482,20 @@ module.exports = [
 
       // Step 7
       '<details class="pm-step" data-step="7" open><summary><span class="n">7</span><span class="t">Paste your key</span><span class="chev">›</span></summary>',
-      '<div class="body">Tap the <b>Google Maps key</b> box (with these steps), paste your key, then tap <b>Save settings</b> at the bottom. ',
-      'A map preview appears when the key works, and your watch will say <b>"Your Google key works!"</b></div></details>',
+      '<div class="body">Paste your key in the <b>Google Maps key</b> box just below these steps, then tap <b>Save settings</b> at the bottom of the page. ',
+      'A map preview appears when the key works, and your watch says <b>"Your Google key works!"</b></div></details>',
 
       '<div class="pm-free"><b>What\'s free?</b> Each month Google includes about 10,000 map pictures and 5,000 searches at no charge; a few extras (like opening hours, reviews and photos) have smaller allowances. ',
-      'A typical trip uses around 10 requests. Economical mode in Settings cuts background requests further.</div>',
-'<div class="pm-hide-row"><button type="button" class="pm-hide">Hide instructions</button></div>',
+      'A typical trip uses around 10 requests. Economical mode (under Map) cuts background requests further.</div>',
+      '<div class="pm-hide-row"><button type="button" class="pm-hide">Hide setup steps</button></div>',
       '</div></div>'
     ].join(''),
     manipulator: staticManipulator(),
     initialize: function (minified, clay) {
       var root = this.$element[0];
-      // Once a key is saved and confirmed, fold the guide into one small button
+      // Once a key is saved and works, the guide folds into one small button
       function setCollapsed(on) {
-        var section = root.parentNode;
         root.className = 'pm-guide' + (on ? ' collapsed' : '');
-        if (section && section.classList) {
-          if (on) section.classList.add('pm-folded');
-          else section.classList.remove('pm-folded');
-        }
       }
       root.querySelector('.pm-show').addEventListener('click', function () { setCollapsed(false); });
       root.querySelector('.pm-hide').addEventListener('click', function () { setCollapsed(true); });
@@ -358,31 +504,11 @@ module.exports = [
       clay.on(clay.EVENTS.AFTER_BUILD, function () {
         var item = clay.getItemByMessageKey('apiKey');
         var has = item && String(item.get() || '').trim();
-        setCollapsed(!!has);
-        root.querySelector('.pm-hide-row').style.display = has ? 'block' : 'none';
-        // Until setup is finished (every step ticked, or the key confirmed working),
-        // the guide and the key box come first; after that the everyday settings do.
-        var doneAll = true;
-        for (var k = 1; k <= 6; k++) if (!done[k]) doneAll = false;
         var ud = (clay.meta && clay.meta.userData) || {};
         var verified = !!has && !!ud.keyOk;   // the phone has used this key successfully
         try { if (!!has && localStorage.getItem('pm-key-ok') === String(has)) verified = true; } catch (e) { /* no storage */ }
-        var setupFirst = !(doneAll || verified);
-        window.pmSetupFirst = setupFirst;
-        if (setupFirst) {
-          var guideSection = root.parentElement;
-          var keyArea = document.getElementById('pm-key-area');
-          var keySection = keyArea && keyArea.parentElement;
-          var hero = document.querySelector('.pm-hero');
-          var form = hero && hero.parentElement;
-          if (form && guideSection && keySection) {
-            form.insertBefore(guideSection, hero.nextSibling);
-            form.insertBefore(keySection, guideSection.nextSibling);
-          }
-          setCollapsed(false);
-        }
-        var jump = document.querySelector('.pm-jump');
-        if (jump && setupFirst) jump.style.display = 'none';
+        setCollapsed(verified);
+        root.querySelector('.pm-hide-row').style.display = has ? 'block' : 'none';
       });
       // Link rows. Links opened from here would load inside the Pebble app, where you aren't
       // signed in to Google, so we copy the address for you to paste into Chrome instead.
@@ -579,6 +705,42 @@ module.exports = [
         if (input.value) test(input.value);
       });
     }
+  },
+
+  // How to use: one short answer per topic, folded
+  {
+    name: 'pmhelp',
+    template: [
+      '<div class="pm-help">',
+      '<details><summary>The map screen</summary><div class="a">',
+      '<p><b>Pebble Time 2 and Round 2:</b> <span class="k">Up</span> (gear) options · <span class="k">Select</span> search by voice · <span class="k">Down</span> (red pin) Places. ',
+      'Tap the search bar to type. Drag the map, double-tap to zoom in, and press and hold to zoom out.</p>',
+      '<p><b>Other watches:</b> <span class="k">Up</span> moves the map (zoom first, then Select ⋯ for up/down and left/right) · <span class="k">Select</span> search by voice · <span class="k">Down</span> (gear) options.</p>',
+      '</div></details>',
+      '<details><summary>Options (the gear)</summary><div class="a">',
+      '<p><b>Top button:</b> heading up (the map turns with you), north up, or a map that stays put. Each press also brings the map back to you.</p>',
+      '<p><b>Middle button:</b> Places (button layout) or the map controls (touch layout).</p>',
+      '<p><b>Bottom button:</b> Places on map. Turn places and their names on or off, and pick which kinds to show (restaurants, coffee, ATMs…). Tap a place or its name for photos, hours and reviews.</p>',
+      '<p><b>Open now</b> hides places that are closed right now, on the map, in lists and in searches. Places without opening hours (parks, addresses, landmarks) still show.</p>',
+      '</div></details>',
+      '<details><summary>Heading up</summary><div class="a">',
+      '<p>Standing still for 30 seconds turns the map back to north up. If you move the map yourself, it stays put while you stand still and follows you again a few seconds after you start moving.</p>',
+      '</div></details>',
+      '<details><summary>Places and search results</summary><div class="a">',
+      '<p><b>Results:</b> <span class="k">Up</span>/<span class="k">Down</span> moves between pins and <span class="k">Select</span> opens the place. Hold <span class="k">Select</span> for map controls and the list view.</p>',
+      '<p><b>A place:</b> <span class="k">Down</span> (<b>i</b>) shows photos, hours and reviews; <span class="k">Select</span> shows the next photo. Hold <span class="k">Select</span> for directions.</p>',
+      '<p><b>Place and route screens:</b> hold <span class="k">Select</span> to move the map.</p>',
+      '</div></details>',
+      '<details><summary>Transit</summary><div class="a">',
+      '<p>In the directions list, rides have a blue <b>i</b>. Press <span class="k">Select</span> for the next departures.</p>',
+      '</div></details>',
+      '<details><summary>Navigating</summary><div class="a">',
+      '<p><span class="k">Select</span> opens the options bar: move the map, alerts (buzz, buzz and voice on Pebble Time 2 and Round 2, or off), voice volume, hide the direction cards (they come back before each turn), all steps, overview, or end.</p>',
+      '<p>Tap the compass to switch between north up and the map turning with you. Press <span class="k">Back</span> twice to stop.</p>',
+      '</div></details>',
+      '</div>'
+    ].join(''),
+    manipulator: staticManipulator()
   },
 
   // Favorites editor. Value is a JSON string shared with the watch app.
