@@ -1228,10 +1228,37 @@ function onGo(p) {
   if (p.mode >= 0 && p.mode <= 3) d.mode = p.mode;
   d.goFlags = p.num > 0 ? p.num : 0;
   // Mirror mode: the phone is navigating somewhere Billy's companion can't name; show Google Maps' directions
-  if (d.goFlags & P.GO_FLAG.FOLLOW) d.follow = true;
+  if (d.goFlags & P.GO_FLAG.FOLLOW) {
+    d.follow = true;
+    // Google Maps is going "Home" or "Work": with a favorite of that name, plan the trip here (route line)
+    var fav = favoriteNamed(d.name);
+    if (fav) {
+      fav.goFlags = d.goFlags & ~P.GO_FLAG.FOLLOW;
+      if (d.mode !== undefined) fav.mode = d.mode;
+      fav.external = true;
+      d = fav;
+    }
+  }
   dest = d;
   route = null;
   earlyGuide = null;
+}
+
+// A favorite called "Home" or "Work" (any letter case) as a destination, or null
+function favoriteNamed(name) {
+  var want = String(name || '').trim().toLowerCase();
+  if (want !== 'home' && want !== 'work') return null;
+  var list = settings.favorites();
+  for (var i = 0; i < list.length; i++) {
+    var f = list[i];
+    if (String(f.name || '').trim().toLowerCase() !== want) continue;
+    var d = JSON.parse(JSON.stringify(f));
+    d.favIndex = i;
+    if (f.geocodedFrom !== undefined && f.geocodedFrom !== f.address) { d.lat = undefined; d.lng = undefined; }
+    if (f.lat === undefined || f.lat === null || f.lat === '') { d.lat = undefined; d.lng = undefined; }
+    return d;
+  }
+  return null;
 }
 
 // Google Maps' directions that came before the navigation screen was up (shown as soon as it is)
