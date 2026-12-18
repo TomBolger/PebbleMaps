@@ -1231,7 +1231,11 @@ function onGo(p) {
   if (d.goFlags & P.GO_FLAG.FOLLOW) d.follow = true;
   dest = d;
   route = null;
+  earlyGuide = null;
 }
+
+// Google Maps' directions that came before the navigation screen was up (shown as soon as it is)
+var earlyGuide = null;
 
 // --- Mirror mode (mirror.js): Billy's companion links this app with Google Maps on the phone ------------
 function relay(kind, extra) {
@@ -1245,6 +1249,7 @@ function onMirror(p) {
   if (p.num === P.MIRROR.HUB) { onHubLink(p.text); return; }
   if (p.num === P.MIRROR.GUIDE) {
     if (navigator_ && navigator_.route && navigator_.route.follow) navigator_.setGuide(mirror.parseGuide(p.text));
+    else if (dest && dest.follow) earlyGuide = mirror.parseGuide(p.text);
     return;
   }
   if (p.num === P.MIRROR.ENDED && navState && navState.mirrored) {
@@ -1262,6 +1267,7 @@ function startFollow(p, mode, session, state) {
     speak: function (text) { if (navState && navState.voice) voice.speak(text); }
   });
   navigator_.send(navigator_.dict(0));
+  if (earlyGuide) { navigator_.setGuide(earlyGuide); earlyGuide = null; }
   if (me) navigator_.update(me, meAcc, meTime);
   if (dev.simLocation) return;
   watchId = navigator.geolocation.watchPosition(function (pos) {
