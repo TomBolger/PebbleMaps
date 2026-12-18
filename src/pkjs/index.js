@@ -82,6 +82,7 @@ function reloadSettings() {
   S = settings.get();
   var key = S.apiKey || dev.testKey || '';
   google.setKey(key);
+  google.setSource(S.apiSource);
   google.setHub(hubLink());
   google.setLanguage(S.language);
 }
@@ -2113,6 +2114,7 @@ Pebble.addEventListener('showConfiguration', function () {
     lat: me ? me[0] : null,
     lng: me ? me[1] : null,
     color: watch.fmt === 1,
+    hub: !!hubLink(),
     keyOk: (function () { try { return !!S.apiKey && localStorage.getItem('pm-key-works') === S.apiKey; } catch (e) { return false; } })()
   };
   try {

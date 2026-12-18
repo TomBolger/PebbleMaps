@@ -10,6 +10,7 @@ var P = require('./protocol');
 
 var config = {
   key: '',
+  source: 'auto',    // auto | hub | own (settings: Google services)
   base: null,        // test override: 'http://127.0.0.1:8765'
   language: 'en',
   voice: 'en-US'
@@ -44,7 +45,9 @@ function language() { return config.language; }
 // {url, token}: the token is this app's device token; it's sent only to the hub, never shown.
 var hub = null;
 function setHub(h) { hub = h && /^https:\/\/[^\s\/]+/.test(h.url || '') && h.token ? { url: String(h.url).replace(/\/+$/, ''), token: String(h.token) } : null; }
-function hosted() { return !config.key && !!hub; }
+function setSource(s) { config.source = s === 'hub' || s === 'own' ? s : 'auto'; }
+// Watch Hub answers: when you chose it (and Billy linked it), or on Auto with no key of your own.
+function hosted() { return config.source === 'own' ? false : config.source === 'hub' ? !!hub : !config.key && !!hub; }
 // The key for a request: your own in a header, or the hub's device token.
 function keyHeaders(h) {
   h = h || {};
@@ -55,7 +58,7 @@ function keyHeaders(h) {
 // For the services that take the key in the address: nothing when hosted (the token goes in a header).
 function keyQuery(sep) { return hosted() ? '' : sep + 'key=' + encodeURIComponent(config.key); }
 function hubHeaders() { return hosted() ? { Authorization: 'Bearer ' + hub.token } : {}; }
-function hasKey() { return !!config.key || !!hub; }
+function hasKey() { return config.source === 'own' ? !!config.key : !!config.key || !!hub; }
 function isTest() { return !!config.base; }
 
 function url(service, path) {
@@ -683,6 +686,7 @@ module.exports = {
   setKey: setKey,
   hasKey: hasKey,
   setHub: setHub,
+  setSource: setSource,
   hosted: hosted,
   isTest: isTest,
   searchText: searchText,

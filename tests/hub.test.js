@@ -62,3 +62,29 @@ test('out of credit says so plainly', () => {
   const e = google.friendlyError(402, { error: { code: 402, status: 'CREDITS', message: 'Out of credit' } }, 'Places API');
   assert.match(e.text, /credits ran out/i);
 });
+
+test('Google services setting: Watch Hub first, or your own key only', () => {
+  google.setKey('my-own-key');
+  google.setHub({ url: 'https://hub.example.dev', token: 'tok123' });
+  google.setSource('hub');
+  assert.equal(google.hosted(), true);
+  google.searchText('coffee', [47.6, -122.3], () => {});
+  assert.match(last().url, /^https:\/\/hub\.example\.dev\/p\/places\//);
+  assert.equal(last().headers.Authorization, 'Bearer tok123');
+  assert.equal(last().headers['X-Goog-Api-Key'], undefined);
+  assert.doesNotMatch(google.staticMapUrl({ center: [47.6, -122.3], zoom: 14, w: 200, h: 200 }), /my-own-key/);
+  google.setHub(null);                       // not linked: your key keeps working
+  assert.equal(google.hosted(), false);
+  assert.equal(google.hasKey(), true);
+  google.setSource('own');
+  google.setKey('');
+  google.setHub({ url: 'https://hub.example.dev', token: 'tok123' });
+  assert.equal(google.hosted(), false);      // never the hub
+  assert.equal(google.hasKey(), false);
+  google.setSource('auto');
+  assert.equal(google.hosted(), true);
+  google.setSource('nonsense');
+  google.setKey('my-own-key');
+  assert.equal(google.hosted(), false);      // treated as auto
+  google.setSource('auto');
+});

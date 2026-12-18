@@ -230,6 +230,19 @@ function config() {
         { type: 'heading', defaultValue: 'Your Google Maps key', size: 4 },
         { type: 'pmstatus' },
         {
+          type: 'select',
+          messageKey: 'apiSource',
+          label: 'Google services',
+          description: 'Watch Hub pays for Google with prepaid credits, no key needed: sign in to Watch Hub in Billy Companion. ' +
+            'Your own key is billed to your Google account.',
+          defaultValue: 'auto',
+          options: [
+            { label: 'Automatic (your key, else Watch Hub)', value: 'auto' },
+            { label: 'Watch Hub', value: 'hub' },
+            { label: 'My own key only', value: 'own' }
+          ]
+        },
+        {
           type: 'input',
           messageKey: 'apiKey',
           defaultValue: '',

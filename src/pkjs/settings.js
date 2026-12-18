@@ -45,6 +45,8 @@ function get() {
   var dm = parseInt(c.defaultMode, 10);
   return {
     apiKey: String(c.apiKey || '').trim(),
+    // Google services: auto (your key, else Watch Hub) | hub (Watch Hub first) | own (your key only)
+    apiSource: c.apiSource === 'hub' || c.apiSource === 'own' ? c.apiSource : 'auto',
     defaultMode: isNaN(dm) ? P.MODE.DRIVE : dm,
     imperial: imperial,
     language: language,

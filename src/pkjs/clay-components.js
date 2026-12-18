@@ -181,10 +181,20 @@ module.exports = [
       var root = this.$element[0];
       clay.on(clay.EVENTS.AFTER_BUILD, function () {
         var item = clay.getItemByMessageKey('apiKey');
+        var src = clay.getItemByMessageKey('apiSource');
         var status = root.querySelector('#pm-status');
+        var linked = !!((clay.meta && clay.meta.userData) || {}).hub;
         function refresh() {
-          var v = String(item.get() || '').trim();
-          if (v) {
+          var v = String(item.get() || '').trim(), s = src ? String(src.get() || 'auto') : 'auto';
+          if (linked && (s === 'hub' || (s === 'auto' && !v))) {
+            status.className = 'pm-status ok';
+            status.innerHTML = '<span class="ic">✅</span><span><b>Using Watch Hub</b>' +
+              'Google is paid from your Watch Hub credits (signed in through Billy Companion). No key needed.</span>';
+          } else if (s === 'hub') {
+            status.className = 'pm-status todo';
+            status.innerHTML = '<span class="ic">🔗</span><span><b>Watch Hub isn\'t linked yet</b>' +
+              'Sign in to Watch Hub in Billy Companion (with Pebble Maps ticked).' + (v ? ' Your key works until then.' : '') + '</span>';
+          } else if (v) {
             status.className = 'pm-status ok';
             status.innerHTML = '<span class="ic">✅</span><span><b>You\'re all set</b>' +
               'Your Google key is saved.</span>';
@@ -194,6 +204,7 @@ module.exports = [
               'Pebble Maps uses your own Google Maps key. Follow the steps below — about 10 minutes, one time only.</span>';
           }
         }
+        if (src) src.on('change', refresh);
         if (item) {
           item.on('change', refresh);
           var input = item.$manipulatorTarget[0];

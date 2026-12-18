@@ -77,7 +77,8 @@
       "nonTouchUI",
       "economical",
       "autoHide",
-      "hideAfter"
+      "hideAfter",
+      "apiSource"
     ],
     "resources": {
       "media": [
