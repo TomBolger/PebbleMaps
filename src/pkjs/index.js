@@ -13,6 +13,7 @@ var settings = require('./settings');
 var nav = require('./nav');
 var go = require('./go');
 var mirror = require('./mirror');
+var remote = require('./remotesettings');
 var Clay = require('./vendor/clay');
 var clayConfig = require('./clay-config');
 var clayComponents = require('./clay-components');
@@ -1272,8 +1273,16 @@ function relay(kind, extra) {
 }
 function sendMirrorPrefs() { relay(P.RELAY.PREFS, { flags: mirror.prefBits(S.mirror) }); }
 
+// Settings in Billy's companion (remotesettings.js): it reads and changes them through the watch
+remote.init({
+  relay: function (part) { relay(P.RELAY.SETTINGS, part); },
+  apply: function () { applySettings(S.apiKey); },
+  hubLinked: function () { return !!hubLink(); }
+});
+
 function onMirror(p) {
   if (p.num === P.MIRROR.HUB) { onHubLink(p.text); return; }
+  if (p.num === P.MIRROR.SETTINGS) { remote.receive(p); return; }
   if (p.num === P.MIRROR.GUIDE) {
     if (navigator_ && navigator_.route && navigator_.route.follow) navigator_.setGuide(mirror.parseGuide(p.text));
     else if (dest && dest.follow) earlyGuide = mirror.parseGuide(p.text);
@@ -2132,6 +2141,7 @@ Pebble.addEventListener('ready', function () {
   if (dev.simLocation) me = dev.simLocation.slice();
   sendStatus();
   sendMirrorPrefs();   // Billy's companion keeps a copy (it decides when to open this app for the phone's trips)
+  remote.hi();         // and shows these settings (it asks for them if its copy is out of date)
   // warm up the location so the first map is quick
   if (google.hasKey() && !dev.simLocation) getLocation(0, function () {});
 });
@@ -2167,6 +2177,13 @@ Pebble.addEventListener('webviewclosed', function (e) {
     console.log('settings parse error ' + ex);
     return;
   }
+  applySettings(oldKey);
+  remote.sendValues();   // Billy's companion shows them too
+});
+
+// Take saved settings into use: after the settings page is saved, or a change from Billy's companion.
+// oldKey: the API key before (a new key gets checked).
+function applySettings(oldKey) {
   reloadSettings();
   tiles.clear();
   tilemap.stop();
@@ -2193,6 +2210,6 @@ Pebble.addEventListener('webviewclosed', function (e) {
       });
     });
   }
-});
+}
 
 module.exports = { _test: { onMessage: onMessage, state: function () { return { results: results, dest: dest, route: route }; } } };

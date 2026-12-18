@@ -27,6 +27,13 @@ function fromChecks(v) {
   return { phone: !!v[1], watch: !!v[2], billy: !!v[3] };
 }
 
+// { phone, watch, billy } -> the checkbox group as the settings page leaves it ("Always" when all three, "Never" when none)
+function toChecks(m) {
+  m = m || {};
+  var p = !!m.phone, w = !!m.watch, b = !!m.billy;
+  return [p && w && b, p, w, b, !(p || w || b)];
+}
+
 // Should navigation that started here also start on the phone? source: 'watch' or 'billy'
 function mirrorToPhone(dest, prefs) {
   if (!dest || dest.follow) return false;
@@ -176,6 +183,6 @@ Follower.prototype.noGps = function () {};
 Follower.prototype.currentPhrase = function () { return this.lastSay || 'Following Google Maps'; };
 
 module.exports = {
-  SEP: SEP, prefBits: prefBits, fromChecks: fromChecks, mirrorToPhone: mirrorToPhone,
+  SEP: SEP, prefBits: prefBits, fromChecks: fromChecks, toChecks: toChecks, mirrorToPhone: mirrorToPhone,
   meters: meters, maneuver: maneuver, parseGuide: parseGuide, Follower: Follower
 };
