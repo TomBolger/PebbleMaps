@@ -1,5 +1,5 @@
-// Places on the map from OpenStreetMap (osm.js): tag -> kind mapping, the Overpass query, opening
-// hours, the stored places (3 days), politeness towards Overpass, and how index.js uses them.
+// Places on the map from OpenStreetMap (osm.js, mvt.js): tag -> kind mapping, reading vector tiles,
+// opening hours, the stored places (3 days), politeness towards the tile server, and how index.js uses them.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -12,6 +12,74 @@ const osm = require(root + '/osm');
 function memStorage() {
   const s = {};
   return { data: s, getItem: (k) => (k in s ? s[k] : null), setItem: (k, v) => { s[k] = String(v); }, removeItem: (k) => { delete s[k]; } };
+}
+
+// --- a tiny vector-tile writer and a fake OpenFreeMap ---------------------------------------------
+function varint(n, out) { while (n >= 128) { out.push((n % 128) | 128); n = Math.floor(n / 128); } out.push(n); return out; }
+function field(n, w, out) { return varint(n * 8 + w, out); }
+function bytesField(n, bytes, out) { field(n, 2, out); varint(bytes.length, out); for (const b of bytes) out.push(b); return out; }
+const utf8 = (s) => Array.from(Buffer.from(String(s), 'utf8'));
+const zz = (v) => (v < 0 ? -2 * v - 1 : 2 * v);
+function encodeValue(v) {
+  const o = [];
+  if (typeof v === 'string') bytesField(1, utf8(v), o);
+  else if (Number.isInteger(v) && v >= 0) { field(4, 0, o); varint(v, o); }
+  else { field(3, 1, o); const b = Buffer.alloc(8); b.writeDoubleLE(v); for (const x of b) o.push(x); }
+  return o;
+}
+// layers: [{ name, features: [{ id, x, y, props }] }] with x, y in tile units (extent 4096)
+function encodeTile(layers) {
+  const tile = [];
+  layers.forEach((L) => {
+    const keys = [], vals = [], lay = [];
+    field(15, 0, lay); varint(2, lay);
+    bytesField(1, utf8(L.name), lay);
+    L.features.forEach((f) => {
+      const tags = [];
+      Object.keys(f.props).forEach((k) => {
+        let ki = keys.indexOf(k); if (ki < 0) { keys.push(k); ki = keys.length - 1; }
+        let vi = vals.indexOf(f.props[k]); if (vi < 0) { vals.push(f.props[k]); vi = vals.length - 1; }
+        tags.push(ki, vi);
+      });
+      const fe = [];
+      field(1, 0, fe); varint(f.id, fe);
+      bytesField(2, tags.reduce((o, t) => varint(t, o), []), fe);
+      field(3, 0, fe); varint(1, fe);
+      bytesField(4, [9, zz(f.x), zz(f.y)].reduce((o, t) => varint(t, o), []), fe);
+      bytesField(2, fe, lay);
+    });
+    keys.forEach((k) => bytesField(3, utf8(k), lay));
+    vals.forEach((v) => bytesField(4, encodeValue(v), lay));
+    field(5, 0, lay); varint(4096, lay);
+    bytesField(3, lay, tile);
+  });
+  return new Uint8Array(tile);
+}
+const TPL = 'https://tiles.example/planet/v1/{z}/{x}/{y}.pbf';
+// A fake tile server over a list of places { id, lat, lng, props }. auto: answer at once;
+// otherwise calls wait for answer(i, err?).
+function fakeTiles(world, auto) {
+  const calls = [];
+  function tileOf(lat, lng) {
+    const n = 2 ** 14, r = lat * Math.PI / 180;
+    const fx = (lng + 180) / 360 * n, fy = (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n;
+    return { x: Math.floor(fx), y: Math.floor(fy), fx: fx - Math.floor(fx), fy: fy - Math.floor(fy) };
+  }
+  function body(url) {
+    if (url === osm.TILEJSON) return new Uint8Array(Buffer.from(JSON.stringify({ tiles: [TPL] })));
+    const m = /\/14\/(\d+)\/(\d+)\.pbf$/.exec(url);
+    const feats = world.filter((p) => { const t = tileOf(p.lat, p.lng); return t.x === +m[1] && t.y === +m[2]; })
+      .map((p) => { const t = tileOf(p.lat, p.lng); return { id: p.id, x: Math.round(t.fx * 4096), y: Math.round(t.fy * 4096), props: p.props }; });
+    return encodeTile([{ name: 'building', features: [{ id: 1, x: 1, y: 1, props: { render_height: 3 } }] }, { name: 'poi', features: feats }]);
+  }
+  const get = (url, cb) => {
+    calls.push({ url, cb });
+    if (auto) cb(null, body(url));
+  };
+  get.calls = calls;
+  get.tiles = () => calls.filter((c) => c.url !== osm.TILEJSON);
+  get.answer = (i, err) => (err ? calls[i].cb(err) : calls[i].cb(null, body(calls[i].url)));
+  return get;
 }
 
 // A local date on weekday wd (0 = Monday) at "HH:MM", in month (0-11) of 2026
@@ -117,60 +185,44 @@ test('settings page: the choice sits in the Map section with its default, outsid
 });
 
 // --- the query ---------------------------------------------------------------------------------------
-test('one Overpass query for every kind, around the spot, with a timeout and a cap per kind', () => {
-  const q = osm.buildQuery([47.606209, -122.332071], 1234.4, [0, 1, 12, 13]);
-  assert.ok(q.startsWith('[out:json][timeout:15];'));
-  const around = '(around:1234,47.606209,-122.332071)';
-  assert.equal(q.split(around).length - 1, 1 + 1 + 1 + 3);   // restaurants, coffee, bars, 3 statements for other places
-  assert.equal((q.match(/out center tags 100;/g) || []).length, 4);
-  assert.match(q, /nwr\["amenity"~"\^\(restaurant\|fast_food\|food_court\)\$"\]\["name"\]/);
-  assert.match(q, /nwr\["amenity"~"\^\(cafe\)\$"\]/);
-  assert.match(q, /nwr\["amenity"~"\^\(bar\|pub\|biergarten\)\$"\]/);
-  assert.match(q, /\(nwr\["tourism"~"\^\(attraction\|museum\|gallery\)\$"\]\["name"\][^;]*;nwr\["shop"[^;]*;nwr\["amenity"[^;]*;\);out center tags 100;/);
-  assert.doesNotMatch(q, /fuel|parking/);
-  // all 14 kinds still make one query
-  const all = osm.buildQuery([0, 0], 500, osm.KINDS.map((k, i) => i));
-  assert.equal((all.match(/out center tags/g) || []).length, 14);
-  // kinds often without a name don't require one
-  assert.match(all, /nwr\["amenity"~"\^\(atm\|bank\)\$"\]\(around/);
-  // the radius is kept between 50 m and the maximum
-  assert.match(osm.buildQuery([0, 0], 99999, [0]), new RegExp('around:' + osm.MAX_RADIUS + ','));
-  assert.match(osm.buildQuery([0, 0], 3, [0]), /around:50,/);
+test('tiles: the z14 tiles around a spot, nearest first, and tile positions back to places', () => {
+  const t = osm.tilesFor([47.6145, -122.3205], 500);
+  assert.ok(t.length >= 1 && t.length <= 4);
+  assert.deepEqual([t[0].x, t[0].y], [2625, 5721]);
+  assert.ok(osm.tilesFor([47.6145, -122.3205], osm.MAX_RADIUS).length <= 9);
+  const ll = osm.tileLatLng(2625, 5721, 0.5, 0.5);
+  assert.ok(Math.abs(ll[0] - 47.61) < 0.02 && Math.abs(ll[1] - -122.31) < 0.02);
 });
 
-test('Overpass elements -> places like Google\'s, unnamed ones skipped, best-known first', () => {
-  const els = [
-    { type: 'node', id: 1, lat: 47.6, lon: -122.3, tags: { amenity: 'restaurant', name: 'Plain' } },
-    { type: 'way', id: 2, center: { lat: 47.61, lon: -122.31 }, tags: { amenity: 'restaurant', name: 'Famous', cuisine: 'italian;pizza',
-      wikidata: 'Q1', website: 'https://famous.example', opening_hours: 'Mo-Su 11:00-22:00', phone: '+1 555 0100',
-      'addr:housenumber': '12', 'addr:street': 'Pike St', 'addr:city': 'Seattle', 'addr:postcode': '98101' } },
-    { type: 'node', id: 3, lat: 47.6, lon: -122.3, tags: { amenity: 'restaurant' } },                       // no name: skipped
-    { type: 'node', id: 4, lat: 47.6, lon: -122.3, tags: { amenity: 'atm', operator: 'Big Bank' } },        // ATM: operator names it
-    { type: 'node', id: 5, lat: 47.6, lon: -122.3, tags: { amenity: 'cafe', brand: 'Starbucks' } },          // brand names it
-    { type: 'relation', id: 6, center: { lat: 47.62, lon: -122.32 }, tags: { tourism: 'museum', name: 'Museum' } },
-    { type: 'node', id: 7, lat: 52.5, lon: 13.4, tags: { amenity: 'pub', name: 'Kneipe', 'addr:street': 'Hauptstraße', 'addr:housenumber': '5' } },
-    { type: 'node', id: 1, lat: 47.6, lon: -122.3, tags: { amenity: 'restaurant', name: 'Plain' } },        // repeated: once
-    { type: 'way', id: 8, tags: { amenity: 'restaurant', name: 'No centre' } },                              // no position: skipped
-    { type: 'node', id: 9, lat: 1, lon: 1, tags: { amenity: 'bench', name: 'Bench' } }                       // not a kind we show
-  ];
-  const list = osm.placesFrom(els);
+test('vector tiles: only the poi layer is read; places like Google\'s, unnamed ones skipped, best-known first', () => {
+  const mvt = require(root + '/mvt');
+  const bytes = encodeTile([
+    { name: 'transportation', features: [{ id: 5, x: 10, y: 10, props: { class: 'primary' } }] },
+    { name: 'poi', features: [
+      { id: 10, x: 2048, y: 2048, props: { name: 'Plain', class: 'restaurant', subclass: 'restaurant', rank: 7 } },
+      { id: 20, x: 1000, y: 1000, props: { name: 'Famous Café', class: 'restaurant', subclass: 'fast_food', rank: 1 } },
+      { id: 30, x: 100, y: 100, props: { class: 'restaurant', subclass: 'restaurant', rank: 1 } },            // no name: skipped
+      { id: 40, x: 300, y: 300, props: { class: 'atm', subclass: 'atm', rank: 30 } },                         // ATM: named by its kind
+      { id: 50, x: 3000, y: 3000, props: { name: 'Bench', class: 'bench', subclass: 'bench' } },             // not a kind we show
+      { id: 60, x: -40, y: 200, props: { name: 'Next tile', class: 'cafe', subclass: 'cafe' } },             // the neighbour's
+      { id: 70, x: 900, y: 900, props: { name: 'Charger', class: 'fuel', subclass: 'charging_station', rank: 2.5 } }
+    ] }
+  ]);
+  const feats = mvt.layer(bytes, 'poi');
+  assert.equal(feats.length, 7);
+  assert.equal(feats[1].props.name, 'Famous Café');
+  assert.equal(feats[6].props.rank, 2.5);
+  assert.deepEqual(mvt.layer(bytes, 'nothing'), []);
+  const list = osm.placesFromTile(feats, 2625, 5721);
   const by = Object.fromEntries(list.map((p) => [p.placeId, p]));
-  assert.deepEqual(Object.keys(by).sort(), ['osm:n1', 'osm:n4', 'osm:n5', 'osm:n7', 'osm:r6', 'osm:w2']);
-  const f = by['osm:w2'];
-  assert.equal(f.name, 'Famous');
-  assert.equal(f.lat, 47.61); assert.equal(f.lng, -122.31);
-  assert.equal(f.cat, 0); assert.equal(f.primaryType, 'restaurant'); assert.equal(f.type, 'Italian restaurant');
-  assert.equal(f.address, '12 Pike St'); assert.equal(f.fullAddress, '12 Pike St, 98101 Seattle');
-  assert.equal(f.hours, 'Mo-Su 11:00-22:00'); assert.equal(f.phone, '+1 555 0100'); assert.equal(f.website, 'https://famous.example');
-  assert.equal(f.rank, 0); assert.equal(by['osm:n1'].rank, 1);   // the better-known one ranks first
-  assert.equal(by['osm:n1'].address, '');
-  assert.equal(by['osm:n4'].name, 'Big Bank'); assert.equal(by['osm:n4'].cat, 6);
-  assert.equal(by['osm:n5'].name, 'Starbucks');
-  assert.equal(by['osm:n7'].address, 'Hauptstraße 5');
-  assert.equal(by['osm:r6'].cat, 13);
-  list.forEach((p) => { assert.equal(p._s, undefined); assert.equal(typeof p.rank, 'number'); });
+  assert.deepEqual(Object.keys(by).sort(), ['osm:10', 'osm:20', 'osm:40', 'osm:70']);
+  assert.equal(by['osm:20'].type, 'Fast food'); assert.equal(by['osm:20'].primaryType, 'fast_food_restaurant'); assert.equal(by['osm:20'].cat, 0);
+  assert.equal(by['osm:40'].name, 'ATM'); assert.equal(by['osm:40'].cat, 6);
+  assert.equal(by['osm:70'].cat, 9);
+  const ll = osm.tileLatLng(2625, 5721, 0.5, 0.5);
+  assert.ok(Math.abs(by['osm:10'].lat - ll[0]) < 1e-9 && Math.abs(by['osm:10'].lng - ll[1]) < 1e-9);
   // only the kinds asked for
-  assert.deepEqual(osm.placesFrom(els, 1 << 13).map((p) => p.placeId), ['osm:r6']);
+  assert.deepEqual(osm.placesFromTile(feats, 2625, 5721, 1 << 6).map((p) => p.placeId), ['osm:40']);
 });
 
 // --- opening hours ------------------------------------------------------------------------------------
@@ -253,7 +305,7 @@ function freshStore() {
   const st = memStorage();
   let now = 1_800_000_000_000;
   osm._reset();
-  osm._setDeps({ storage: st, now: () => now, transport: null });
+  osm._setDeps({ storage: st, now: () => now, get: null });
   return { st, tick: (ms) => { now += ms; }, now: () => now };
 }
 
@@ -263,14 +315,14 @@ test('stored places: kept across app starts for 3 days, then looked up again', (
   const s = freshStore();
   const c = [47.6, -122.3];
   assert.equal(osm.covered(c, 500, 0), false);
-  osm.add([pl(1, 0, 47.6, -122.3), pl(2, 1, 47.601, -122.301)], { lat: 47.6, lng: -122.3, r: 1500, mask: 3 });
+  osm.add([pl(1, 0, 47.6, -122.3), pl(2, 1, 47.601, -122.301)], { lat: 47.6, lng: -122.3, r: 1200, mask: 3 });
   assert.equal(osm.covered(c, 500, 0), true);
   assert.equal(osm.covered(c, 500, 1), true);
   assert.equal(osm.covered(c, 500, 12), false);      // bars weren't asked for
   assert.equal(osm.covered(c, 1600, 0), false);      // the view reaches past the area
   assert.equal(osm.covered([47.61, -122.3], 500, 0), false);   // moved on
   assert.equal(osm.covered(c, 200, 0), true);        // zoomed in a little: still fine
-  assert.equal(osm.covered(c, 150, 0), false);       // zoomed far in: too coarse, look again
+  assert.equal(osm.covered(c, 140, 0), false);       // zoomed far in: too coarse, look again
   assert.ok(s.st.data['pm-osm-places']);
   // the app starts again: read back from the phone
   osm._reset(); osm._setDeps({ storage: s.st });
@@ -300,44 +352,80 @@ test('stored places: a new lookup replaces the old places of its kinds in its ar
   assert.equal(Object.keys(osm.places()).length, osm.MAX_PLACES);
 });
 
-// --- asking Overpass ----------------------------------------------------------------------------------
-test('Overpass: one request at a time, a POST of the query, and back off on 429/504 (2 min, doubling)', () => {
+// --- downloading tiles -----------------------------------------------------------------------------
+const W = [
+  { id: 1, lat: 47.6001, lng: -122.3, props: { name: 'Near', class: 'restaurant', subclass: 'restaurant', rank: 5 } },
+  { id: 2, lat: 47.6002, lng: -122.3003, props: { name: 'Better', class: 'restaurant', subclass: 'restaurant', rank: 1 } },
+  { id: 3, lat: 47.62, lng: -122.3, props: { name: 'Too far', class: 'restaurant', subclass: 'restaurant', rank: 1 } },
+  { id: 4, lat: 47.6003, lng: -122.2995, props: { name: 'Beans', class: 'cafe', subclass: 'cafe', rank: 1 } }
+];
+
+test('tiles: the address comes from the TileJSON (kept a day), each tile read in turn, places ranked', () => {
+  freshStore();
+  const get = fakeTiles(W, true);
+  osm._setDeps({ get });
+  const done = [];
+  osm.fetch([47.6, -122.3], 400, [0], (e, l, a) => done.push({ e, l, a }));
+  assert.equal(get.calls[0].url, osm.TILEJSON);
+  assert.ok(get.tiles().length >= 1 && get.tiles().every((c) => c.url.startsWith('https://tiles.example/planet/v1/14/')));
+  assert.equal(done[0].e, null);
+  assert.deepEqual(done[0].l.map((p) => [p.name, p.rank]), [['Better', 0], ['Near', 1]]);   // in reach, restaurants only
+  assert.deepEqual(done[0].a, { lat: 47.6, lng: -122.3, r: 400, mask: 1 });
+  osm.fetch([47.6, -122.3], 400, [1], () => {});
+  assert.equal(get.calls.filter((c) => c.url === osm.TILEJSON).length, 1);   // the address is remembered
+});
+
+test('tiles: a moved tile set (404) looks up the address again, once', () => {
+  freshStore();
+  const world = fakeTiles(W, true);
+  let first = true;
+  const get = (url, cb) => {
+    if (url !== osm.TILEJSON && first) { first = false; return cb({ status: 404 }); }
+    world(url, cb);
+  };
+  osm._setDeps({ get });
+  const done = [];
+  osm.fetch([47.6, -122.3], 200, [0], (e, l) => done.push({ e, l }));
+  assert.equal(done[0].e, null);
+  assert.equal(world.calls.filter((c) => c.url === osm.TILEJSON).length, 2);
+});
+
+test('tiles: one area at a time, and back off on 429/5xx (2 min, doubling), a minute after other failures', () => {
   const s = freshStore();
-  const calls = [];
-  osm._setDeps({ transport: (body, cb) => calls.push({ body, cb }) });
+  const get = fakeTiles(W, false);
+  osm._setDeps({ get });
   const got = [];
-  osm.fetch([47.6, -122.3], 1000, [0, 1], (e, l, a) => got.push({ e, l, a }));
-  assert.equal(calls.length, 1);
-  assert.ok(calls[0].body.startsWith('data='));
-  assert.equal(decodeURIComponent(calls[0].body.slice(5)), osm.buildQuery([47.6, -122.3], 1000, [0, 1]));
-  osm.fetch([47.6, -122.3], 1000, [0, 1], (e) => got.push({ e }));
-  assert.equal(calls.length, 1);                     // still one in flight
+  osm.fetch([47.6, -122.3], 300, [0, 1], (e, l, a) => got.push({ e, l, a }));
+  assert.equal(get.calls.length, 1);
+  osm.fetch([47.6, -122.3], 300, [0, 1], (e) => got.push({ e }));
+  assert.equal(get.calls.length, 1);                 // still one in flight
   assert.ok(got[0].e.busy);
-  calls[0].cb({ status: 429, body: 'Too many requests' });
+  get.answer(0, { status: 429 });
   assert.equal(osm.retryAt(), s.now() + 120000);
-  osm.fetch([47.6, -122.3], 1000, [0], () => {});
-  assert.equal(calls.length, 1);                     // waiting: no request
+  osm.fetch([47.6, -122.3], 300, [0], () => {});
+  assert.equal(get.calls.length, 1);                 // waiting: no request
   s.tick(120001);
-  osm.fetch([47.6, -122.3], 1000, [0], () => {});
-  assert.equal(calls.length, 2);
-  calls[1].cb({ status: 504, body: 'Gateway timeout' });
+  osm.fetch([47.6, -122.3], 300, [0], () => {});
+  get.answer(1, { status: 503 });
   assert.equal(osm.retryAt(), s.now() + 240000);     // doubled
   s.tick(240001);
-  osm.fetch([47.6, -122.3], 1000, [0], () => {});
-  calls[2].cb(null, JSON.stringify({ remark: 'runtime error: Query timed out in "query" at line 1 after 16 seconds.' }));
-  assert.equal(osm.retryAt(), s.now() + 480000);     // a timed-out answer counts as busy too
-  s.tick(480001);
   const done = [];
-  osm.fetch([47.6, -122.3], 1000, [0], (e, l, a) => done.push({ e, l, a }));
-  calls[3].cb(null, JSON.stringify({ elements: [{ type: 'node', id: 9, lat: 47.6, lon: -122.3, tags: { amenity: 'restaurant', name: 'Ok' } }] }));
+  osm.fetch([47.6, -122.3], 300, [0], (e, l, a) => done.push({ e, l, a }));
+  get.answer(2);                                     // the TileJSON
+  for (let i = 3; i < get.calls.length; i++) get.answer(i);
+  assert.equal(done.length, 1);
   assert.equal(done[0].e, null);
-  assert.equal(done[0].l[0].placeId, 'osm:n9');
-  assert.deepEqual(done[0].a, { lat: 47.6, lng: -122.3, r: 1000, mask: 1 });
   assert.equal(osm.retryAt(), 0);                    // success resets the wait
-  osm.fetch([47.6, -122.3], 1000, [0], () => {});
-  calls[4].cb({ status: 0, body: 'network error' });
+  osm.fetch([47.6, -122.3], 300, [0], () => {});
+  get.answer(get.calls.length - 1, { status: 0, body: 'network error' });
   assert.equal(osm.retryAt(), s.now() + 60000);      // other failures: a minute
-  assert.equal(calls.length, 5);                     // never retried on its own
+  // an unreadable tile counts as a server failure
+  s.tick(60001);
+  const bad = (url, cb) => cb(null, new Uint8Array([0x1a, 0xff]));
+  osm._reset(); osm._setDeps({ get: (u, cb) => (u === osm.TILEJSON ? get(u, () => {}) || cb(null, new Uint8Array(Buffer.from(JSON.stringify({ tiles: [TPL] })))) : bad(u, cb)) });
+  const e2 = [];
+  osm.fetch([47.6, -122.3], 300, [0], (e) => e2.push(e));
+  assert.equal(e2[0].status, 502);
 });
 
 // --- index.js -----------------------------------------------------------------------------------------
@@ -381,59 +469,46 @@ test('index.js: the default follows Google services; an explicit choice is kept'
   assert.equal(phone({ apiSource: 'own', economical: true, poiSource: 'osm' }).context.placesShown(), 1);
 });
 
-test('index.js: OpenStreetMap dots come from one free lookup, never Google; open now is worked out locally', () => {
+test('index.js: OpenStreetMap dots come from free map tiles, never Google; "Open now" keeps them (no hours)', () => {
   freshStore();
-  const calls = [];
-  osm._setDeps({ transport: (body, cb) => calls.push({ body, cb }) });
+  const world = [
+    { id: 1, lat: 47.6001, lng: -122.3, props: { name: 'Diner', class: 'restaurant', subclass: 'restaurant', rank: 1 } },
+    { id: 4, lat: 47.6005, lng: -122.3012, props: { name: 'Statue', class: 'attraction', subclass: 'attraction', rank: 1 } },
+    { id: 5, lat: 47.6003, lng: -122.2992, props: { name: 'Gas Co', class: 'fuel', subclass: 'fuel', rank: 1 } }
+  ];
+  const get = fakeTiles(world, true);
+  osm._setDeps({ get });
   const p = phone({ apiSource: 'hub', poiSource: 'default' }), c = p.context;
   c.poiMode = 1; c.poiOpen = true;   // default kinds: restaurants, coffee, bars, other places
   const v = { center: [47.6, -122.3], zoom: 16, heading: 0, w: 144, h: 168 };
   c.maybeFetchPois(v);
   assert.equal(p.pois.length, 0, 'no Google lookups');
-  assert.equal(calls.length, 1, 'one Overpass query');
-  const q = decodeURIComponent(calls[0].body.slice(5));
-  assert.equal((q.match(/out center tags/g) || []).length, 4);
-  const now = new Date(), hh = (d) => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-  const later = new Date(now.getTime() + 3600000), earlier = new Date(now.getTime() - 3600000);
-  // open now only if the hour around now doesn't wrap the day (keeps the test stable at any time)
-  const spanOpen = now.getHours() >= 1 && now.getHours() <= 22 ? hh(earlier) + '-' + hh(later) : '24/7';
-  const els = [
-    { type: 'node', id: 1, lat: 47.6001, lon: -122.3, tags: { amenity: 'restaurant', name: 'Open one', opening_hours: spanOpen } },
-    { type: 'node', id: 2, lat: 47.6, lon: -122.3015, tags: { amenity: 'restaurant', name: 'Closed one', opening_hours: 'off' } },
-    { type: 'node', id: 3, lat: 47.5995, lon: -122.299, tags: { amenity: 'restaurant', name: 'No hours' } },
-    { type: 'node', id: 4, lat: 47.6005, lon: -122.3012, tags: { tourism: 'attraction', name: 'Statue' } }
-  ];
-  calls[0].cb(null, JSON.stringify({ elements: els }));
+  const n1 = get.tiles().length;
+  assert.ok(n1 >= 1);
   const names = () => Array.from(c.pois).map((x) => x.name).sort();
   c.poiMarkers(v);
-  assert.deepEqual(names(), ['Open one', 'Statue']);   // closed: hidden; no hours: hidden for kinds that post hours
+  assert.deepEqual(names(), ['Diner', 'Statue']);
   c.poiOpen = false;
   c.poiMarkers(v);
-  assert.deepEqual(names(), ['Closed one', 'No hours', 'Open one', 'Statue']);
-  // covered now: no second query
+  assert.deepEqual(names(), ['Diner', 'Statue']);
+  // covered now: no more downloads
   c.maybeFetchPois(v);
-  assert.equal(calls.length, 1);
-  // a new kind: one query for just that kind
+  assert.equal(get.tiles().length, n1);
+  // a new kind: read for just that kind
   c.poiMask |= 1 << 2;
   c.maybeFetchPois(v);
-  assert.equal(calls.length, 2);
-  assert.match(decodeURIComponent(calls[1].body.slice(5)), /fuel/);
-  assert.doesNotMatch(decodeURIComponent(calls[1].body.slice(5)), /restaurant/);
-  calls[1].cb({ status: 429 });
-  c.maybeFetchPois(v);
-  assert.equal(calls.length, 2, 'backing off');
+  assert.ok(get.tiles().length > n1);
+  c.poiMarkers(v);
+  assert.deepEqual(names(), ['Diner', 'Gas Co', 'Statue']);
 });
 
 test('index.js: opening an OpenStreetMap dot looks it up on Google by name and place, once; OSM details if no match', () => {
   freshStore();
-  const calls = [];
-  osm._setDeps({ transport: (body, cb) => calls.push({ body, cb }) });
+  osm._setDeps({ get: fakeTiles([{ id: 11, lat: 47.6, lng: -122.3, props: { name: 'Bean There', class: 'cafe', subclass: 'cafe', rank: 1 } }], true) });
   const p = phone({ apiSource: 'hub', poiSource: 'osm' }), c = p.context;
   c.poiMode = 1; c.poiOpen = false;
   const v = { center: [47.6, -122.3], zoom: 16, heading: 0, w: 144, h: 168 };
   c.maybeFetchPois(v);
-  calls[0].cb(null, JSON.stringify({ elements: [
-    { type: 'node', id: 11, lat: 47.6, lon: -122.3, tags: { amenity: 'cafe', name: 'Bean There', opening_hours: '24/7', phone: '+1 555' } }] }));
   c.poiMarkers(v);
   assert.equal(c.pois.length, 1);
   // pick it: the place screen needs no lookup at all
@@ -444,7 +519,7 @@ test('index.js: opening an OpenStreetMap dot looks it up on Google by name and p
   p.send({ cmd: P.CMD.INFO, mode: P.SRC.POI, idx: 0 });
   assert.equal(p.searches.length, 1);
   assert.equal(p.searches[0].q, 'Bean There');
-  assert.deepEqual(Array.from(p.searches[0].loc), [47.6, -122.3]);
+  assert.ok(Math.abs(p.searches[0].loc[0] - 47.6) < 1e-4 && Math.abs(p.searches[0].loc[1] - -122.3) < 1e-4);
   p.searches[0].cb(null, [{ placeId: 'ChIJfar', lat: 47.7, lng: -122.3 }, { placeId: 'ChIJnear', lat: 47.6001, lng: -122.3 }]);
   assert.equal(p.infos.length, 1);
   assert.equal(p.infos[0].id, 'ChIJnear');
@@ -454,13 +529,10 @@ test('index.js: opening an OpenStreetMap dot looks it up on Google by name and p
   assert.equal(p.searches.length, 1);
   // no Google match nearby: what OpenStreetMap knows
   freshStore();
-  const calls2 = [];
-  osm._setDeps({ transport: (body, cb) => calls2.push({ body, cb }) });
+  osm._setDeps({ get: fakeTiles([{ id: 12, lat: 47.6, lng: -122.3, props: { name: 'Tiny Cafe', class: 'cafe', subclass: 'cafe', rank: 1 } }], true) });
   const q = phone({ apiSource: 'hub', poiSource: 'osm' }), d = q.context;
   d.poiMode = 1; d.poiOpen = false;
   d.maybeFetchPois(v);
-  calls2[0].cb(null, JSON.stringify({ elements: [
-    { type: 'node', id: 12, lat: 47.6, lon: -122.3, tags: { amenity: 'cafe', name: 'Tiny Cafe', opening_hours: '24/7' } }] }));
   d.poiMarkers(v);
   q.send({ cmd: P.CMD.INFO, mode: P.SRC.POI, idx: 0 });
   q.searches[0].cb(null, []);
@@ -473,33 +545,12 @@ test('index.js: opening an OpenStreetMap dot looks it up on Google by name and p
 
 test('index.js: own key users keep Google dots as before', () => {
   freshStore();
-  const calls = [];
-  osm._setDeps({ transport: (body, cb) => calls.push({ body, cb }) });
+  const get = fakeTiles([], true);
+  osm._setDeps({ get });
   const p = phone({ apiSource: 'own', apiKey: 'AIza', poiSource: 'default' }), c = p.context;
   c.poiMode = 1; c.poiOpen = false; c.poiMask = 1;
   c.maybeFetchPois({ center: [47.6, -122.3], zoom: 16, heading: 0, w: 144, h: 168 });
-  assert.equal(calls.length, 0);
+  assert.equal(get.calls.length, 0);
   assert.equal(p.pois.length, 1);
 });
 
-test('osm.fetch: a broken server (HTML page with status 200) pauses and moves to a mirror', () => {
-  osm._reset();
-  let now = 1e12;
-  const calls = [];
-  osm._setDeps({ storage: memStorage(), now: () => now, transport: (body, cb) => calls.push(cb) });
-  assert.equal(osm.endpoint(), osm.ENDPOINT);
-  let got = null;
-  osm.fetch([47.6, -122.3], 800, [0], (err) => { got = err; });
-  calls[0](null, '<html><body>runtime error: open64: No such file</body></html>');
-  assert.ok(got && got.status === 502);
-  assert.equal(osm.endpoint(), osm.ENDPOINTS[1]);
-  // still waiting a minute before the next try
-  osm.fetch([47.6, -122.3], 800, [0], (err) => { got = err; });
-  assert.ok(got.busy);
-  now += 61000;
-  osm.fetch([47.6, -122.3], 800, [0], (err, list) => { got = { err, list }; });
-  calls[1](null, JSON.stringify({ elements: [] }));
-  assert.equal(got.err, null);
-  assert.equal(osm.endpoint(), osm.ENDPOINTS[1]);   // a working mirror is kept
-  osm._reset(); osm._setDeps({ transport: null });
-});

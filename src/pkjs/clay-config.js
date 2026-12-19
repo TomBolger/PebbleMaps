@@ -165,7 +165,8 @@ function config() {
           id: 'poiSource',
           label: 'Places on the map from',
           defaultValue: 'default',
-          description: 'OpenStreetMap is free. Google has more places, but each map view costs Google lookups. ' +
+          description: 'OpenStreetMap is free, but has no opening hours, so "Open now" can\'t hide its closed places. ' +
+            'Google knows the hours, but each map view costs Google lookups. ' +
             'Searches, Places lists, place details and directions always use Google.',
           options: [
             { label: 'Automatic', value: 'default' },
@@ -270,7 +271,7 @@ function config() {
     },
     {
       type: 'text',
-      defaultValue: '<div class="pm-footer">Map data and directions by Google. Map places © OpenStreetMap contributors (openstreetmap.org/copyright), ' +
+      defaultValue: '<div class="pm-footer">Map data and directions by Google. Map places © OpenStreetMap contributors (openstreetmap.org/copyright), tiles by OpenFreeMap, ' +
         'when OpenStreetMap is picked. ' +
         'Pebble Maps is not made by or affiliated with Google.</div>'
     },

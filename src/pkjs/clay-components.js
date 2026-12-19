@@ -722,7 +722,7 @@ module.exports = [
       '<p><b>Middle button:</b> Places (button layout) or the map controls (touch layout).</p>',
       '<p><b>Bottom button:</b> Places on map. Turn places and their names on or off, and pick which kinds to show (restaurants, coffee, ATMs…). Tap a place or its name for photos, hours and reviews.</p>',
       '<p><b>Open now</b> hides places that are closed right now, on the map, in lists and in searches. Places without opening hours (parks, addresses, landmarks) still show.</p>',
-      '<p><b>Where map places come from:</b> OpenStreetMap (free, kept on your phone for a few days) or Google (more places, but each map view costs Google lookups). Pick it under Map. With OpenStreetMap, opening a place\'s details looks it up on Google once. Map places from OpenStreetMap are © OpenStreetMap contributors.</p>',
+      '<p><b>Where map places come from:</b> OpenStreetMap (free, read from OpenFreeMap\'s map tiles and kept on your phone for a few days; no opening hours, so "Open now" shows every OpenStreetMap place) or Google (knows the hours, but each map view costs Google lookups). Pick it under Map. With OpenStreetMap, opening a place\'s details looks it up on Google once. Map places from OpenStreetMap are © OpenStreetMap contributors.</p>',
       '</div></details>',
       '<details><summary>Heading up</summary><div class="a">',
       '<p>Standing still for 30 seconds turns the map back to north up. If you move the map yourself, it stays put while you stand still and follows you again a few seconds after you start moving.</p>',

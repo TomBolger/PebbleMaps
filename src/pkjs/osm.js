@@ -1,25 +1,30 @@
-// Pebble Maps - places on the map from OpenStreetMap (free), through the public Overpass API
+// Pebble Maps - places on the map from OpenStreetMap (free), read from OpenFreeMap's vector tiles
 //
 // The map's dots can come from Google Places (two paid lookups per kind of place, every time the map
-// opens somewhere new) or from OpenStreetMap: ONE free Overpass query for every kind at once, kept on
-// the phone for days (OpenStreetMap data has no caching limits; it is © OpenStreetMap contributors,
-// ODbL, credited on the settings page). "Open now" is worked out here from each place's
-// opening_hours tag, so it needs no lookups at all.
+// opens somewhere new) or from OpenStreetMap. The OpenStreetMap places come from the "poi" layer of
+// OpenFreeMap's map tiles (tiles.openfreemap.org: free, no key, no limits, cached by a CDN), so the
+// phone needs nothing but plain downloads: a zoom-14 tile (about 1.5 km across) at a time, read
+// here, the places kept on the phone for days. (The public Overpass servers refuse apps that can't
+// name themselves, which a phone's web view can't, and its mirrors were down.) The data is
+// © OpenStreetMap contributors (ODbL), credited on the settings page.
 //
+// Tiles carry no opening hours, so "Open now" can't hide closed OpenStreetMap places.
 // Searches you type, the Places lists, place details and directions stay on Google.
 
 var geo = require('./geo');
+var mvt = require('./mvt');
 
-var ENDPOINT = 'https://overpass-api.de/api/interpreter';
-// Public mirrors, tried in turn after a server fails (the main one first)
-var ENDPOINTS = [ENDPOINT, 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+var TILEJSON = 'https://tiles.openfreemap.org/planet';   // names the current tiles (they move weekly)
+var TILES_TTL = 24 * 3600 * 1000;
+var Z = 14;                             // the tiles' most detailed zoom: every place
 var STORE_KEY = 'pm-osm-places';
 var PLACE_TTL = 3 * 24 * 3600 * 1000;   // places and looked-up areas are kept 3 days
-var MAX_PLACES = 600;                   // stored places (oldest seen go first)
+var MAX_PLACES = 1500;                  // stored places (oldest seen go first)
 var MAX_AREAS = 60;
-var PER_KIND = 100;                     // at most this many places of one kind per query
-var MAX_RADIUS = 5000;                  // metres; the map asks for about 1.5x what you see
-var BACKOFF_FIRST = 120000;             // Overpass busy (429/504): wait 2 minutes, doubling
+var PER_KIND = 100;                     // at most this many places of one kind per area
+var MAX_RADIUS = 1500;                  // metres; up to 3x3 tiles
+var MAX_TILES = 9;
+var BACKOFF_FIRST = 120000;             // server busy (429/5xx): wait 2 minutes, doubling
 var BACKOFF_MAX = 32 * 60000;
 var FAIL_PAUSE = 60000;                 // any other failure: wait a minute
 
@@ -115,82 +120,60 @@ function resolveSource(choice, hosted) {
   return hosted ? 'osm' : 'google';
 }
 
-// --- The Overpass query -------------------------------------------------------------------------
-function quote(s) { return '"' + String(s).replace(/["\\]/g, '\\$&') + '"'; }
+// --- Tile places -> our places ------------------------------------------------------------------
+// The tiles name a place's OSM value (subclass: "cafe", "supermarket", "charging_station") but not
+// its key; the values we use are unique enough to find it.
+var KEY_OF = {};
+KINDS.forEach(function (kind) { kind.tags.forEach(function (t) { t[1].forEach(function (v) { if (!KEY_OF[v]) KEY_OF[v] = t[0]; }); }); });
 
-// ONE query for every kind in kinds (indexes into KINDS) around center, radius in metres:
-// a statement and an output (capped) per kind, so a busy kind can't crowd out the rest.
-function buildQuery(center, radius, kinds) {
-  var r = Math.round(Math.max(50, Math.min(MAX_RADIUS, radius)));
-  var around = '(around:' + r + ',' + (+center[0]).toFixed(6) + ',' + (+center[1]).toFixed(6) + ')';
-  var parts = ['[out:json][timeout:15];'];
-  kinds.forEach(function (k) {
-    var kind = KINDS[k];
-    if (!kind) return;
-    var sts = kind.tags.map(function (t) {
-      return 'nwr[' + quote(t[0]) + '~' + quote('^(' + t[1].join('|') + ')$') + ']' + (kind.noName ? '' : '["name"]') + around + ';';
-    });
-    parts.push((sts.length > 1 ? '(' + sts.join('') + ')' : sts[0].slice(0, -1)) + ';out center tags ' + PER_KIND + ';');
-  });
-  return parts.join('');
+// The z14 tiles {x, y} covering a circle (center [lat, lng], radius metres), nearest first
+function tilesFor(center, radius) {
+  var n = Math.pow(2, Z), lat = center[0], lng = center[1];
+  var dLat = radius / 111320, dLng = radius / (111320 * Math.max(0.1, Math.cos(lat * Math.PI / 180)));
+  function tx(lo) { return Math.floor((lo + 180) / 360 * n); }
+  function ty(la) { var r = la * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n); }
+  var x0 = tx(lng - dLng), x1 = tx(lng + dLng), y0 = ty(lat + dLat), y1 = ty(lat - dLat), cx = tx(lng), cy = ty(lat), out = [];
+  for (var x = x0; x <= x1; x++) for (var y = y0; y <= y1; y++) out.push({ x: ((x % n) + n) % n, y: y, d: Math.abs(x - cx) + Math.abs(y - cy) });
+  out.sort(function (a, b) { return a.d - b.d; });
+  return out;
 }
 
-// --- Overpass answer -> places ---------------------------------------------------------------------
-// Better-known places first: ones with a Wikipedia/Wikidata entry, a website, hours, a phone...
-// (OpenStreetMap has no popularity), then the longest-mapped.
-function score(tags) {
-  return (tags.wikidata || tags.wikipedia ? 4 : 0) + (tags.website || tags['contact:website'] ? 2 : 0) +
-    (tags.opening_hours ? 1 : 0) + (tags.phone || tags['contact:phone'] ? 1 : 0) +
-    (tags.cuisine ? 1 : 0) + (tags['addr:street'] ? 1 : 0);
+function tileLatLng(x, y, fx, fy) {
+  var n = Math.pow(2, Z), lng = (x + fx) / n * 360 - 180;
+  var lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + fy) / n))) * 180 / Math.PI;
+  return [lat, lng];
 }
 
-function words(s) { s = String(s || '').split(';')[0].replace(/_/g, ' ').trim(); return s.charAt(0).toUpperCase() + s.slice(1); }
-
-function addressOf(tags, lng) {
-  var st = tags['addr:street'] || tags['addr:place'] || '', no = tags['addr:housenumber'] || '';
-  if (!st) return { short: '', full: '' };
-  // number first in the Americas ("123 Main St"), after the street elsewhere ("Hauptstraße 5")
-  var short = no ? (lng < -30 ? no + ' ' + st : st + ' ' + no) : st;
-  var city = [tags['addr:postcode'], tags['addr:city']].filter(Boolean).join(' ');
-  return { short: short, full: city ? short + ', ' + city : short };
-}
-
-// Elements from Overpass -> places like the Google path's (placeId, name, lat, lng, address,
-// primaryType, type) plus cat, rank, hours (the opening_hours text), phone, website. Unnamed ones are skipped.
-function placesFrom(elements, mask) {
-  var out = [], seen = {};
-  (elements || []).forEach(function (el, order) {
-    var tags = el && el.tags;
-    if (!tags) return;
-    var lat = el.lat !== undefined ? el.lat : el.center && el.center.lat;
-    var lng = el.lon !== undefined ? el.lon : el.center && el.center.lon;
-    if (typeof lat !== 'number' || typeof lng !== 'number') return;
-    var id = 'osm:' + String(el.type || 'n').charAt(0) + el.id;
-    if (seen[id]) return;
+// Features of one tile's "poi" layer -> places of the kinds in mask, inside the circle
+// (center, radius) and inside the tile itself (tiles overlap a little at their edges)
+function placesFromTile(features, x, y, mask, center, radius) {
+  var out = [];
+  (features || []).forEach(function (f) {
+    if (!(f.x >= 0 && f.x < 1 && f.y >= 0 && f.y < 1)) return;
+    var pr = f.props || {}, sub = pr.subclass, key = KEY_OF[sub];
+    if (!key) return;
+    var tags = {}; tags[key] = sub;
     var c = classify(tags, mask);
     if (!c) return;
-    var name = tags.name || tags.brand || (KINDS[c.cat].noName ? tags.operator || tags.network || '' : '');
-    if (!String(name).trim()) return;
-    seen[id] = true;
-    var label = c.label;
-    if (c.primaryType === 'restaurant' && tags.cuisine) label = words(tags.cuisine) + ' restaurant';
-    var a = addressOf(tags, lng);
-    var pl = { placeId: id, name: String(name).trim(), lat: lat, lng: lng, address: a.short, fullAddress: a.full,
-      primaryType: c.primaryType, type: label, cat: c.cat, _s: score(tags), _o: order };
-    if (tags.opening_hours) pl.hours = String(tags.opening_hours).slice(0, 200);
-    var ph = tags.phone || tags['contact:phone'], web = tags.website || tags['contact:website'];
-    if (ph) pl.phone = String(ph).split(';')[0].slice(0, 30);
-    if (web) pl.website = String(web).split(';')[0].slice(0, 100);
-    out.push(pl);
+    var name = pr['name:latin'] && !pr.name ? pr['name:latin'] : pr.name;
+    if (!name && KINDS[c.cat].noName) name = c.label;
+    if (!name || !String(name).trim()) return;
+    var ll = tileLatLng(x, y, f.x, f.y);
+    if (center && geo.haversine(center, ll) > radius) return;
+    out.push({ placeId: 'osm:' + f.id, name: String(name).trim().slice(0, 60), lat: ll[0], lng: ll[1], address: '', fullAddress: '',
+      primaryType: c.primaryType, type: c.label, cat: c.cat, _r: typeof pr.rank === 'number' ? pr.rank : 99 });
   });
-  // rank within each kind: best-known first
-  var byCat = {};
-  out.forEach(function (pl) { (byCat[pl.cat] = byCat[pl.cat] || []).push(pl); });
+  return out;
+}
+
+// Best-known first within each kind (the tiles' rank: lower is more prominent), at most PER_KIND
+function rankPlaces(list) {
+  var byCat = {}, out = [];
+  list.forEach(function (pl) { (byCat[pl.cat] = byCat[pl.cat] || []).push(pl); });
   Object.keys(byCat).forEach(function (c) {
-    byCat[c].sort(function (a, b) { return b._s - a._s || a._o - b._o; });
-    byCat[c].forEach(function (pl, i) { pl.rank = i; });
+    byCat[c].sort(function (a, b) { return a._r - b._r; });
+    byCat[c].slice(0, PER_KIND).forEach(function (pl, i) { pl.rank = i; delete pl._r; out.push(pl); });
   });
-  out.forEach(function (pl) { delete pl._s; delete pl._o; });
   return out;
 }
 
@@ -356,7 +339,7 @@ function hoursLines(text) {
 }
 
 // --- Stored places (kept across app starts) ------------------------------------------------------
-var deps = { storage: null, transport: null, now: function () { return Date.now(); } };
+var deps = { storage: null, get: null, now: function () { return Date.now(); } };
 var db = null;   // { places: { id: place }, areas: [{ lat, lng, r, t, mask }] }
 
 function storage() {
@@ -453,29 +436,34 @@ function clear() {
   if (st) try { st.removeItem(STORE_KEY); } catch (e) { /* ignore */ }
 }
 
-// --- Asking Overpass, politely --------------------------------------------------------------------
-// One request at a time; after "too busy" (429) or "timed out" (504), wait 2 minutes, then 4, 8...
-// Never retried on its own: the next map view after the wait asks again.
-var net = { busy: false, until: 0, backoff: 0, ep: 0 };
+// --- Downloading tiles, politely -------------------------------------------------------------------
+// One area at a time, its tiles one after another. After "busy" (429) or a server error, wait
+// 2 minutes, then 4, 8...; never retried on its own: the next map view after the wait asks again.
+var net = { busy: false, until: 0, backoff: 0, tpl: null, tplAt: 0 };
 
-function xhrTransport(body, cb) {
-  var xhr = new XMLHttpRequest();
-  var done = false;
+function binaryGet(url, cb) {
+  var xhr = new XMLHttpRequest(), done = false;
   var timer = setTimeout(function () {
     if (done) return;
     done = true;
     try { xhr.abort(); } catch (e) { /* ignore */ }
     cb({ status: 0, body: 'timeout' });
   }, 25000);
-  xhr.open('POST', ENDPOINTS[net.ep % ENDPOINTS.length], true);
-  xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-  // Overpass asks apps to say who they are; phone web views may refuse this header, which is fine
-  try { xhr.setRequestHeader('User-Agent', 'PebbleMaps (Pebble smartwatch app; map places)'); } catch (e) { /* not allowed here */ }
+  xhr.open('GET', url, true);
+  try { xhr.responseType = 'arraybuffer'; } catch (e) { xhr.overrideMimeType('text/plain; charset=x-user-defined'); }
   xhr.onload = function () {
     if (done) return;
     done = true;
     clearTimeout(timer);
-    cb(xhr.status >= 200 && xhr.status < 300 ? null : { status: xhr.status, body: xhr.responseText }, xhr.responseText);
+    if (xhr.status < 200 || xhr.status >= 300) return cb({ status: xhr.status, body: '' });
+    var r = xhr.response, out;
+    if (r && typeof r !== 'string' && r.byteLength !== undefined) out = new Uint8Array(r);
+    else {
+      var t = xhr.responseText || '';
+      out = new Uint8Array(t.length);
+      for (var i = 0; i < t.length; i++) out[i] = t.charCodeAt(i) & 0xff;
+    }
+    cb(null, out);
   };
   xhr.onerror = function () {
     if (done) return;
@@ -483,14 +471,46 @@ function xhrTransport(body, cb) {
     clearTimeout(timer);
     cb({ status: 0, body: 'network error' });
   };
-  xhr.send(body);
+  xhr.send(null);
 }
 
-function retryAt() { return net.until; }
-function busy() { return net.busy; }
+function text(bytes) { var s = ''; for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return s; }
 
-// Places of the kinds in kinds around center (radius metres). cb(err, list); err.busy when a
-// request is already out or Overpass asked us to wait.
+// The current tile address ("https://.../{z}/{x}/{y}.pbf"), from the TileJSON (kept a day)
+function template(cb, fresh) {
+  var now = deps.now();
+  if (!fresh && net.tpl && now - net.tplAt < TILES_TTL) return cb(null, net.tpl);
+  var st = storage();
+  if (!fresh && !net.tpl && st) {
+    try {
+      var k = JSON.parse(st.getItem(STORE_KEY + '-tiles') || 'null');
+      if (k && k.tpl && now - k.at < TILES_TTL) { net.tpl = k.tpl; net.tplAt = k.at; return cb(null, net.tpl); }
+    } catch (e) { /* ask again */ }
+  }
+  (deps.get || binaryGet)(TILEJSON, function (err, bytes) {
+    if (err) return cb(err);
+    var j = null;
+    try { j = JSON.parse(text(bytes)); } catch (e) { j = null; }
+    var t = j && j.tiles && j.tiles[0];
+    if (typeof t !== 'string' || t.indexOf('{z}') < 0) return cb({ status: 502, body: 'no tiles' });
+    net.tpl = t;
+    net.tplAt = deps.now();
+    if (st) try { st.setItem(STORE_KEY + '-tiles', JSON.stringify({ tpl: t, at: net.tplAt })); } catch (e) { /* fine */ }
+    cb(null, t);
+  });
+}
+
+function fail(err, cb) {
+  var s = err && err.status;
+  if (s === 429 || s >= 500) {
+    net.backoff = net.backoff ? Math.min(BACKOFF_MAX, net.backoff * 2) : BACKOFF_FIRST;
+    net.until = deps.now() + net.backoff;
+  } else net.until = deps.now() + FAIL_PAUSE;
+  cb({ status: s, text: 'OpenStreetMap: ' + (s ? 'error ' + s : String((err && err.body) || 'no answer')) });
+}
+
+// Places of the kinds in kinds (indexes into KINDS) within radius of center.
+// cb(err) or cb(null, places, area) with area { lat, lng, r, mask } for add()
 function fetchPlaces(center, radius, kinds, cb) {
   var now = deps.now();
   if (net.busy) return cb({ busy: true, text: 'OpenStreetMap: a lookup is already running' });
@@ -500,43 +520,48 @@ function fetchPlaces(center, radius, kinds, cb) {
   var mask = 0;
   kinds.forEach(function (k) { mask |= 1 << k; });
   var r = Math.max(50, Math.min(MAX_RADIUS, radius));
+  var tiles = tilesFor(center, r).slice(0, MAX_TILES), found = [], retried = false;
   net.busy = true;
-  (deps.transport || xhrTransport)('data=' + encodeURIComponent(buildQuery(center, r, kinds)), function (err, text) {
+  function done(err) {
     net.busy = false;
-    var j = null;
-    if (!err) {
-      try { j = JSON.parse(text); } catch (e) { err = { status: 502, body: 'bad answer' }; }
-    }
-    // Overpass answers 200 with a "remark" when the query ran out of time or memory
-    if (!err && j && j.remark && /timed out|out of memory|runtime error/i.test(j.remark)) err = { status: 504, body: j.remark };
-    if (err) {
-      if (err.status === 429 || err.status === 504) {
-        net.backoff = net.backoff ? Math.min(BACKOFF_MAX, net.backoff * 2) : BACKOFF_FIRST;
-        net.until = deps.now() + net.backoff;
-      } else {
-        net.until = deps.now() + FAIL_PAUSE;
-        net.ep = (net.ep + 1) % ENDPOINTS.length;   // that server is broken or out of reach: try a mirror next
-      }
-      return cb({ status: err.status, text: 'OpenStreetMap: ' + (err.status ? 'error ' + err.status : String(err.body || 'no answer')) });
-    }
+    if (err) return fail(err, cb);
     net.backoff = 0;
     net.until = 0;
-    var list = placesFrom(j && j.elements, mask);
-    cb(null, list, { lat: center[0], lng: center[1], r: r, mask: mask });
-  });
+    cb(null, rankPlaces(found), { lat: center[0], lng: center[1], r: r, mask: mask });
+  }
+  function next(i, tpl) {
+    if (i >= tiles.length) return done(null);
+    var t = tiles[i], url = tpl.replace('{z}', Z).replace('{x}', t.x).replace('{y}', t.y);
+    (deps.get || binaryGet)(url, function (err, bytes) {
+      // the tiles moved on (a new weekly set): look up the new address once
+      if (err && (err.status === 404 || err.status === 403) && !retried) {
+        retried = true;
+        return template(function (e2, tpl2) { if (e2) return done(e2); next(i, tpl2); }, true);
+      }
+      if (err) return done(err);
+      var feats;
+      try { feats = mvt.layer(bytes, 'poi'); } catch (e) { return done({ status: 502, body: 'unreadable tile' }); }
+      found = found.concat(placesFromTile(feats, t.x, t.y, mask, center, r));
+      next(i + 1, tpl);
+    });
+  }
+  template(function (err, tpl) { if (err) return done(err); next(0, tpl); });
 }
+
+function retryAt() { return net.until; }
+function busy() { return net.busy; }
 
 // Tests: swap storage, the network and the clock
 function _setDeps(o) {
   Object.keys(o || {}).forEach(function (k) { deps[k] = o[k]; });
   if ('storage' in (o || {})) db = null;
 }
-function _reset() { db = null; net = { busy: false, until: 0, backoff: 0, ep: 0 }; parsedCache = {}; parsedCount = 0; }
+function _reset() { db = null; net = { busy: false, until: 0, backoff: 0, tpl: null, tplAt: 0 }; parsedCache = {}; parsedCount = 0; }
 
 module.exports = {
   KINDS: KINDS, TYPES: TYPES, PLACE_TTL: PLACE_TTL, MAX_PLACES: MAX_PLACES, MAX_RADIUS: MAX_RADIUS, PER_KIND: PER_KIND,
-  BACKOFF_FIRST: BACKOFF_FIRST, ENDPOINT: ENDPOINT, ENDPOINTS: ENDPOINTS, endpoint: function () { return ENDPOINTS[net.ep % ENDPOINTS.length]; },
-  classify: classify, resolveSource: resolveSource, buildQuery: buildQuery, placesFrom: placesFrom,
+  BACKOFF_FIRST: BACKOFF_FIRST, TILEJSON: TILEJSON, Z: Z,
+  classify: classify, resolveSource: resolveSource, tilesFor: tilesFor, tileLatLng: tileLatLng, placesFromTile: placesFromTile,
   parseHours: parseHours, openAt: openAt, openNow: openNow, hoursLines: hoursLines,
   places: places, covered: covered, add: add, setGoogleId: setGoogleId, clear: clear,
   fetch: fetchPlaces, retryAt: retryAt, busy: busy,

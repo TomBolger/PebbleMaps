@@ -60,7 +60,7 @@ var SCHEMA = {
       { key: 'liveLocation', type: 'toggle', label: 'Live location', help: 'Off saves battery.' },
       { key: 'mapStyle', type: 'choice', label: 'Map colors', options: opts('mapStyle'), help: 'Color watches only.' },
       { key: 'poiSource', type: 'choice', label: 'Places on the map from', options: opts('poiSource'),
-        help: 'Automatic: OpenStreetMap (free) with Watch Hub, Google with your own key. Google has more places, but each map view costs Google lookups.' },
+        help: 'Automatic: OpenStreetMap (free) with Watch Hub, Google with your own key. OpenStreetMap has no opening hours; Google does, but each map view costs Google lookups.' },
       { key: 'textSize', type: 'choice', label: 'Text size', options: opts('textSize') },
       { key: 'autoHide', type: 'toggle', label: 'Hide the side buttons' },
       { key: 'hideAfter', type: 'choice', label: 'Hide them after', options: opts('hideAfter'),

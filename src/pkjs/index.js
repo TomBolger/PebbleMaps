@@ -303,9 +303,8 @@ function poiMarkers(v) {
     var pl = store[id];
     if (!((poiMask >> pl.cat) & 1)) return;
     if (poiOpen && fromOsm) {
-      // worked out here from the place's opening hours; none (or unreadable): kept unless its kind posts hours
-      var o = osm.openNow(pl.hours, date);
-      if (o === false || (o === null && POSTS_HOURS.test(pl.primaryType || ''))) return;
+      // OpenStreetMap places carry no hours (the tiles don't have them): only known-closed ones go
+      if (osm.openNow(pl.hours, date) === false) return;
     } else if (poiOpen && !(pl.fo && now - pl.fo < POI_OPEN_TTL)) return;
     var s = screenPos([pl.lat, pl.lng], v);
     if (s[0] < -8 || s[1] < -8 || s[0] > v.w + 8 || s[1] > v.h + 8) return;
@@ -1034,7 +1033,7 @@ function maybeFetchPois(v) {
   });
 }
 
-// OpenStreetMap: one free lookup for every kind the area still needs, kept on the phone for days
+// OpenStreetMap: the area's map tiles (free), read for every kind it still needs, kept on the phone for days
 var OSM_MIN_RADIUS = 400;
 function maybeFetchOsm(v) {
   var vr = viewRadius(v);
