@@ -11,6 +11,8 @@
 var geo = require('./geo');
 
 var ENDPOINT = 'https://overpass-api.de/api/interpreter';
+// Public mirrors, tried in turn after a server fails (the main one first)
+var ENDPOINTS = [ENDPOINT, 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 var STORE_KEY = 'pm-osm-places';
 var PLACE_TTL = 3 * 24 * 3600 * 1000;   // places and looked-up areas are kept 3 days
 var MAX_PLACES = 600;                   // stored places (oldest seen go first)
@@ -454,7 +456,7 @@ function clear() {
 // --- Asking Overpass, politely --------------------------------------------------------------------
 // One request at a time; after "too busy" (429) or "timed out" (504), wait 2 minutes, then 4, 8...
 // Never retried on its own: the next map view after the wait asks again.
-var net = { busy: false, until: 0, backoff: 0 };
+var net = { busy: false, until: 0, backoff: 0, ep: 0 };
 
 function xhrTransport(body, cb) {
   var xhr = new XMLHttpRequest();
@@ -465,7 +467,7 @@ function xhrTransport(body, cb) {
     try { xhr.abort(); } catch (e) { /* ignore */ }
     cb({ status: 0, body: 'timeout' });
   }, 25000);
-  xhr.open('POST', ENDPOINT, true);
+  xhr.open('POST', ENDPOINTS[net.ep % ENDPOINTS.length], true);
   xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
   // Overpass asks apps to say who they are; phone web views may refuse this header, which is fine
   try { xhr.setRequestHeader('User-Agent', 'PebbleMaps (Pebble smartwatch app; map places)'); } catch (e) { /* not allowed here */ }
@@ -511,7 +513,10 @@ function fetchPlaces(center, radius, kinds, cb) {
       if (err.status === 429 || err.status === 504) {
         net.backoff = net.backoff ? Math.min(BACKOFF_MAX, net.backoff * 2) : BACKOFF_FIRST;
         net.until = deps.now() + net.backoff;
-      } else net.until = deps.now() + FAIL_PAUSE;
+      } else {
+        net.until = deps.now() + FAIL_PAUSE;
+        net.ep = (net.ep + 1) % ENDPOINTS.length;   // that server is broken or out of reach: try a mirror next
+      }
       return cb({ status: err.status, text: 'OpenStreetMap: ' + (err.status ? 'error ' + err.status : String(err.body || 'no answer')) });
     }
     net.backoff = 0;
@@ -526,11 +531,11 @@ function _setDeps(o) {
   Object.keys(o || {}).forEach(function (k) { deps[k] = o[k]; });
   if ('storage' in (o || {})) db = null;
 }
-function _reset() { db = null; net = { busy: false, until: 0, backoff: 0 }; parsedCache = {}; parsedCount = 0; }
+function _reset() { db = null; net = { busy: false, until: 0, backoff: 0, ep: 0 }; parsedCache = {}; parsedCount = 0; }
 
 module.exports = {
   KINDS: KINDS, TYPES: TYPES, PLACE_TTL: PLACE_TTL, MAX_PLACES: MAX_PLACES, MAX_RADIUS: MAX_RADIUS, PER_KIND: PER_KIND,
-  BACKOFF_FIRST: BACKOFF_FIRST, ENDPOINT: ENDPOINT,
+  BACKOFF_FIRST: BACKOFF_FIRST, ENDPOINT: ENDPOINT, ENDPOINTS: ENDPOINTS, endpoint: function () { return ENDPOINTS[net.ep % ENDPOINTS.length]; },
   classify: classify, resolveSource: resolveSource, buildQuery: buildQuery, placesFrom: placesFrom,
   parseHours: parseHours, openAt: openAt, openNow: openNow, hoursLines: hoursLines,
   places: places, covered: covered, add: add, setGoogleId: setGoogleId, clear: clear,

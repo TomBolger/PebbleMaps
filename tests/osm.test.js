@@ -481,3 +481,25 @@ test('index.js: own key users keep Google dots as before', () => {
   assert.equal(calls.length, 0);
   assert.equal(p.pois.length, 1);
 });
+
+test('osm.fetch: a broken server (HTML page with status 200) pauses and moves to a mirror', () => {
+  osm._reset();
+  let now = 1e12;
+  const calls = [];
+  osm._setDeps({ storage: memStorage(), now: () => now, transport: (body, cb) => calls.push(cb) });
+  assert.equal(osm.endpoint(), osm.ENDPOINT);
+  let got = null;
+  osm.fetch([47.6, -122.3], 800, [0], (err) => { got = err; });
+  calls[0](null, '<html><body>runtime error: open64: No such file</body></html>');
+  assert.ok(got && got.status === 502);
+  assert.equal(osm.endpoint(), osm.ENDPOINTS[1]);
+  // still waiting a minute before the next try
+  osm.fetch([47.6, -122.3], 800, [0], (err) => { got = err; });
+  assert.ok(got.busy);
+  now += 61000;
+  osm.fetch([47.6, -122.3], 800, [0], (err, list) => { got = { err, list }; });
+  calls[1](null, JSON.stringify({ elements: [] }));
+  assert.equal(got.err, null);
+  assert.equal(osm.endpoint(), osm.ENDPOINTS[1]);   // a working mirror is kept
+  osm._reset(); osm._setDeps({ transport: null });
+});
