@@ -93,6 +93,7 @@
     "companionApp": {
       "android": {
         "url": "https://github.com/tombolger/Billy",
+        "required": false,
         "apps": [
           {
             "package": "com.tombo.billyassistant.companion"
