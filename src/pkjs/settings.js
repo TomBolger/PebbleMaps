@@ -57,6 +57,9 @@ function get() {
     allModeTimes: bool(c.allModeTimes, true),
     economical: bool(c.economical, false),
     mapStyle: c.mapStyle || 'light',
+    // Places on the map: osm (OpenStreetMap, free) | google | default (OpenStreetMap through Watch Hub,
+    // Google with your own key; worked out when used, so it follows the Google services choice)
+    poiSource: c.poiSource === 'osm' || c.poiSource === 'google' ? c.poiSource : 'default',
     liveLocation: bool(c.liveLocation, true),
     disableTouch: bool(c.disableTouch, false),
     nonTouchUI: bool(c.nonTouchUI, false),

@@ -8,6 +8,7 @@ var geo = require('./geo');
 var fmt = require('./format');
 var image = require('./image');
 var google = require('./google');
+var osm = require('./osm');
 var msg = require('./msg');
 var settings = require('./settings');
 var nav = require('./nav');
@@ -272,9 +273,20 @@ function meMarker(v) {
   return markerFor(me, v, P.MK.ME);
 }
 
-// What the home map shows: the watch's choice
+// Where the map's dots come from: 'osm' (OpenStreetMap, free) or 'google'. The setting's default is
+// OpenStreetMap when Google services come from Watch Hub (each lookup is paid), Google with your own
+// key (one person's use stays inside Google's monthly free allowance). Google services as the
+// settings page shows them: an unset or old "Automatic" choice is Watch Hub when it's linked and
+// there's no key of your own.
+function viaHub() {
+  if (S.apiSource === 'hub' || S.apiSource === 'own') return S.apiSource === 'hub';
+  return !!hubLink() && !S.apiKey;
+}
+function poiSource() { return osm.resolveSource(S.poiSource, viaHub()); }
+
+// What the home map shows: the watch's choice (Economical mode drops the dots that cost Google lookups)
 function placesShown() {
-  if (S.economical) return 0;
+  if (S.economical && poiSource() === 'google') return 0;
   return watch.lowmem ? Math.min(poiMode, 1) : poiMode;   // Pebble Time / Time Round: dots only
 }
 
@@ -286,10 +298,15 @@ function poiMarkers(v) {
   var mode = placesShown();
   if (!mode || v.zoom < POI_MIN_ZOOM) { pois = []; return []; }
   var now = Date.now(), byCat = {};
-  Object.keys(poiStore).forEach(function (id) {
-    var pl = poiStore[id];
-    if (poiOpen && !(pl.fo && now - pl.fo < POI_OPEN_TTL)) return;
+  var fromOsm = poiSource() === 'osm', store = fromOsm ? osm.places() : poiStore, date = new Date(now);
+  Object.keys(store).forEach(function (id) {
+    var pl = store[id];
     if (!((poiMask >> pl.cat) & 1)) return;
+    if (poiOpen && fromOsm) {
+      // worked out here from the place's opening hours; none (or unreadable): kept unless its kind posts hours
+      var o = osm.openNow(pl.hours, date);
+      if (o === false || (o === null && POSTS_HOURS.test(pl.primaryType || ''))) return;
+    } else if (poiOpen && !(pl.fo && now - pl.fo < POI_OPEN_TTL)) return;
     var s = screenPos([pl.lat, pl.lng], v);
     if (s[0] < -8 || s[1] < -8 || s[0] > v.w + 8 || s[1] > v.h + 8) return;
     (byCat[pl.cat] = byCat[pl.cat] || []).push({ pl: pl, s: s });
@@ -994,6 +1011,7 @@ function poiStoreAdd(list, cat, area) {
 
 function maybeFetchPois(v) {
   if (!placesShown() || v.zoom < POI_MIN_ZOOM || !google.hasKey()) return;
+  if (poiSource() === 'osm') return maybeFetchOsm(v);
   var cat = enabledCats().filter(function (c) { return !poiCovered(v, c); })[0];
   if (cat === undefined || poiState.busy || Date.now() < poiState.failUntil) return;
   poiState.busy = true;
@@ -1013,6 +1031,62 @@ function maybeFetchPois(v) {
       sendMarkers(st);
       maybeFetchPois(st.view);   // the next kind, or the area you're looking at now
     }
+  });
+}
+
+// OpenStreetMap: one free lookup for every kind the area still needs, kept on the phone for days
+var OSM_MIN_RADIUS = 400;
+function maybeFetchOsm(v) {
+  var vr = viewRadius(v);
+  if (vr > osm.MAX_RADIUS) return;   // too far out for one lookup to cover (it couldn't count as done)
+  var center = [v.center[0], v.center[1]];
+  var need = enabledCats().filter(function (c) { return !osm.covered(center, vr, c); });
+  if (!need.length || osm.busy() || Date.now() < osm.retryAt()) return;
+  var radius = Math.max(OSM_MIN_RADIUS, Math.min(osm.MAX_RADIUS, vr * 1.5));
+  osm.fetch(center, radius, need, function (err, list, area) {
+    if (err) {
+      if (!err.busy) console.log('places on map: ' + err.text);
+      return;
+    }
+    osm.add(list, area);
+    var st = views.home;
+    if (st && lastKind === 'home' && mapVisible) {
+      sendMarkers(st);
+      maybeFetchPois(st.view);   // the area you're looking at now, if you've moved on
+    }
+  });
+}
+
+function isOsmPlace(pl) { return !!(pl && /^osm:/.test(pl.placeId || '')); }
+
+// What OpenStreetMap knows about a place, as an info page (when Google has no match for it)
+function osmInfo(pl) {
+  var o = osm.openNow(pl.hours, new Date());
+  return {
+    placeId: pl.placeId, name: pl.name, address: pl.address || '', fullAddress: pl.fullAddress || pl.address || '',
+    lat: pl.lat, lng: pl.lng, primaryType: pl.primaryType || '', type: pl.type || '', cat: pl.cat,
+    rating: 0, ratingCount: 0, price: '', openNow: o, nextOpen: '', nextClose: '',
+    hours: osm.hoursLines(pl.hours), always: pl.hours === '24/7', phone: pl.phone || '', website: pl.website || '',
+    summary: 'From OpenStreetMap (© OpenStreetMap contributors).', status: '', reviews: [], photos: []
+  };
+}
+
+// A place from OpenStreetMap, opened for details: one Google Text Search by its name near its spot
+// (you asked for it, so it's worth the lookup), then Google's details for the closest match.
+// cb(googlePlaceId or null)
+function googleMatch(pl, cb) {
+  if (pl.gid) return cb(pl.gid);
+  google.searchText(pl.name, [pl.lat, pl.lng], function (err, list) {
+    var best = null, bestD = 250;
+    (err ? [] : list || []).forEach(function (r) {
+      var d = geo.haversine([pl.lat, pl.lng], [r.lat, r.lng]);
+      if (d < bestD) { best = r; bestD = d; }
+    });
+    if (best) {
+      pl.gid = best.placeId;
+      osm.setGoogleId(pl.placeId, best.placeId);
+    }
+    cb(best ? best.placeId : null);
   });
 }
 
@@ -1833,7 +1907,7 @@ function sendInfo(inf) {
     num2: inf.ratingCount || 0,
     flags: (ol.known ? 1 : 0) | (ol.open ? 2 : 0),
     idx: inf.photos.length,
-    mode: poiCategory(inf.primaryType),
+    mode: inf.cat !== undefined ? inf.cat : poiCategory(inf.primaryType),
     list: packed || ''
   });
 }
@@ -1866,13 +1940,20 @@ function onInfo(p) {
   var src = p.mode, idx = p.idx;
   function got(err, pl) {
     if (err) return sendError(err);
-    function show(id) {
+    function show(id, fallback) {
       for (var i = 0; i < infoCache.length; i++) if (infoCache[i].placeId === id) return sendInfo(infoCache[i]);
       google.placeInfo(id, function (e2, inf) {
-        if (e2) return sendError(e2);
+        if (e2) return fallback ? sendInfo(fallback) : sendError(e2);
         infoCache.unshift(inf);
         if (infoCache.length > 8) infoCache.pop();
         sendInfo(inf);
+      });
+    }
+    if (isOsmPlace(pl)) {
+      // never ask Google about an OpenStreetMap id
+      return googleMatch(pl, function (gid) {
+        if (gid) return show(gid, osmInfo(pl));
+        sendInfo(osmInfo(pl));
       });
     }
     if (pl.placeId) return show(pl.placeId);

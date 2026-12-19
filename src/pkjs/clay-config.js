@@ -158,6 +158,22 @@ function config() {
           ]
         },
         {
+          // Stays visible with Watch Hub (only the key card hides). "Automatic" follows Google services:
+          // OpenStreetMap with Watch Hub, Google with your own key (its label says which; see customFn).
+          type: 'select',
+          messageKey: 'poiSource',
+          id: 'poiSource',
+          label: 'Places on the map from',
+          defaultValue: 'default',
+          description: 'OpenStreetMap is free. Google has more places, but each map view costs Google lookups. ' +
+            'Searches, Places lists, place details and directions always use Google.',
+          options: [
+            { label: 'Automatic', value: 'default' },
+            { label: 'OpenStreetMap (free)', value: 'osm' },
+            { label: 'Google', value: 'google' }
+          ]
+        },
+        {
           type: 'select',
           messageKey: 'textSize',
           label: 'Text size',
@@ -195,7 +211,7 @@ function config() {
           type: 'toggle',
           messageKey: 'economical',
           label: 'Economical mode',
-          description: 'Fewer Google requests: no map prefetching, no automatic places on the map, and no times for every travel mode. Searches and directions still work.',
+          description: 'Fewer Google requests: no map prefetching, no automatic Google places on the map (OpenStreetMap places still show), and no times for every travel mode. Searches and directions still work.',
           defaultValue: false
         }
       ]
@@ -254,7 +270,9 @@ function config() {
     },
     {
       type: 'text',
-      defaultValue: '<div class="pm-footer">Map data and directions by Google. Pebble Maps is not made by or affiliated with Google.</div>'
+      defaultValue: '<div class="pm-footer">Map data and directions by Google. Map places © OpenStreetMap contributors (openstreetmap.org/copyright), ' +
+        'when OpenStreetMap is picked. ' +
+        'Pebble Maps is not made by or affiliated with Google.</div>'
     },
     { type: 'submit', defaultValue: 'Save settings' }
   ];
@@ -289,6 +307,19 @@ function customFn() {
       while (start.length < 5) start.push(false);
       last = fix(start, -1);
       busy = true; mi.set(last); busy = false;
+    }
+    // Places on the map: "Automatic" says what it means for the Google services picked above
+    var poi = clayConfig.getItemById('poiSource');
+    var src = clayConfig.getItemByMessageKey('apiSource');
+    if (poi && src) {
+      var autoLabel = function () {
+        var opt = poi.$element[0].querySelector('option[value="default"]');
+        if (!opt) return;
+        opt.textContent = src.get() === 'hub' ? 'Automatic: OpenStreetMap (free)' : 'Automatic: Google';
+        poi.trigger('change');   // the shown choice redraws with the new words
+      };
+      src.on('change', autoLabel);
+      autoLabel();
     }
     var style = clayConfig.getItemById('mapStyle');
     if (style && ud.color === false) style.hide();

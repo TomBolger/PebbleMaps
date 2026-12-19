@@ -100,6 +100,27 @@ test('Google services: the page\'s two cards; an unset or "auto" value shows as 
   assert.equal(remote.handle({ t: 'set', values: { apiSource: 'auto' } }).bad[0], 'apiSource');
 });
 
+test('places on the map: Automatic / OpenStreetMap / Google, stored as picked, in the Map section', () => {
+  const map = remote.SCHEMA.sections.find((s) => s.title === 'Map');
+  const it = map.items.find((i) => i.key === 'poiSource');
+  assert.ok(it);
+  assert.equal(it.type, 'choice');
+  assert.deepEqual(it.options.map((o) => o[0]), ['default', 'osm', 'google']);
+  assert.match(it.help, /OpenStreetMap \(free\) with Watch Hub, Google with your own key/);
+  reset({}); assert.equal(remote.values().poiSource, 'default');
+  reset({ poiSource: 'bogus' }); assert.equal(remote.values().poiSource, 'default');
+  reset({ poiSource: 'google' }); assert.equal(remote.values().poiSource, 'google');
+  reset({});
+  const r = remote.handle({ t: 'set', values: { poiSource: 'osm' } });
+  assert.deepEqual(r.ok, ['poiSource']);
+  assert.equal(clay().poiSource, 'osm');
+  assert.equal(applied, 1);
+  assert.equal(r.values.poiSource, 'osm');
+  assert.deepEqual(remote.handle({ t: 'set', values: { poiSource: 'mapbox' } }).bad, ['poiSource']);
+  assert.equal(clay().poiSource, 'osm');
+  reset({});
+});
+
 test('vh is 8 hex digits and changes with a value', () => {
   reset({});
   const a = remote.vh();
